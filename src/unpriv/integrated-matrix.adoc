@@ -5972,13 +5972,13 @@ intrinsics extends the one given in <<integrated-matrix-intrinsics>>:
 --
 /* Floating-point microscaled (FP × FP × MX scale): _scaled qualifier */
 
-/* FP16 × FP16 → FP32, block size 32 */
-vfloat32m2_t __riscv_vfwmmacc_scaled_vv_f32m2_f16m1_bs32(
-    vfloat32m2_t vd, vfloat16m1_t vs1, vfloat16m1_t vs2,
+/* OFP8 E4M3 × OFP8 E4M3 → FP16, block size 32 */
+vfloat16m4_t __riscv_vfwmmacc_scaled_vv_f16m4_f8e4m3m1_bs32(
+    vfloat16m4_t vd, vfloat8e4m3m1_t vs1, vfloat8e4m3m1_t vs2,
     vuint16m1_t v0, size_t vl);
-/* FP16 × FP16 → FP32, block size 16 */
-vfloat32m2_t __riscv_vfwmmacc_scaled_vv_f32m2_f16m1_bs16(
-    vfloat32m2_t vd, vfloat16m1_t vs1, vfloat16m1_t vs2,
+/* OFP8 E4M3 × OFP8 E4M3 → FP16, block size 16 */
+vfloat16m4_t __riscv_vfwmmacc_scaled_vv_f16m4_f8e4m3m1_bs16(
+    vfloat16m4_t vd, vfloat8e4m3m1_t vs1, vfloat8e4m3m1_t vs2,
     vuint16m1_t v0, size_t vl);
 /* OFP8 E4M3 × OFP8 E4M3 → FP32, block size 32 */
 vfloat32m2_t __riscv_vfqmmacc_scaled_vv_f32m2_f8e4m3m1_bs32(
@@ -8786,7 +8786,7 @@ Implementation of the extension or extensions named in the unscaled
 
 [#tbl-fp-encoding-map]
 .Floating-point multiply-accumulate encoding map
-[cols="2,1,1,1,2,1,2,1,2,2,2,2", options="header"]
+[cols="9,4,4,4,8,4,8,4,8,8,8,8", options="header"]
 |===
 | Instruction | `SEW` | `EEW` | `altfmt_A` | Input A | `altfmt_B` | Input B | `altfmt` | C Type | Extension | MX `BS`=32 (`vm`=0) | MX `BS`=16 (`vm`=0)
 
@@ -8993,7 +8993,7 @@ that extension is implemented. A selected cell containing `_reserved_`
 raises an illegal-instruction exception.
 
 .Integer MX multiply-accumulate encoding map (`vm=0`)
-[cols="2,1,1,1,2,1,2,1,2,2,2", options="header"]
+[cols="9,4,4,4,8,4,8,4,8,8,8", options="header"]
 |===
 | Instruction | `SEW` | `EEW` | `altfmt_A` | Input A | `altfmt_B` | Input B | `altfmt` | C Type | MX `BS`=32 | MX `BS`=16
 
