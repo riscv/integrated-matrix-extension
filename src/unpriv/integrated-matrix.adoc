@@ -6,7 +6,7 @@
 High-performance computing and machine learning workloads depend critically on matrix multiply-accumulate over a wide range of data types and precisions.
 Dedicated matrix-multiply accelerators often require new register state—separate matrix register files—to achieve competitive throughput, introducing substantial architectural complexity and binary interface disruption.
 
-The Zvvm family of Integrated Matrix (IM) extensions (Zvvmm, Zvvfmm, Zvvmtls, Zvvmttls) takes a different approach: it accelerates matrix multiplication using _only_ the 32 × VLEN architected vector registers already defined by the RISC-V "V" vector extension.
+The Zvvm family of Integrated Matrix (IM) extensions (Zvvmm, Zvvfmm, Zvvmtls, Zvvmttls) takes a different approach: it accelerates matrix multiplication using _only_ the 32 × `VLEN` architected vector registers already defined by the RISC-V "V" vector extension.
 By interpreting vector register groups as two-dimensional matrix tiles, the Zvvm family of Integrated Matrix extensions delivers high arithmetic density without introducing any new architected state.
 We focus, in particular, on matrix multiply-accumulate operations of the
 form C ← A × B^T^ + C, using matrix tiles held in vector register groups.
@@ -474,7 +474,7 @@ void microdgemm(size_t K, const double *A, const double *B,
     established, and the returned `klen` must equal the requested value.
     A different selected value, including zero, does not satisfy the
     kernel's packing requirement.
-<3> `L` is computed from the architectural VLEN after establishing
+<3> `L` is computed from the architectural `VLEN` after establishing
     `SEW=64`; it is not trusted as a caller-supplied geometry value.
 <4> The assertions verify that the selected `KLEN` produces an integral
     physical accumulator geometry and that `emul_c` is one of the five
@@ -548,7 +548,7 @@ ordinary RVV intrinsics. The preceding mixed C/assembly illustration is
 retained. Both listings use the same packed A/B panel layout, K-loop step,
 input pointer advances, and accumulator-tile organization.
 
-The SEW-qualified selector `+__riscv_vsetklen_e64+`, defined in
+The `SEW`-qualified selector `+__riscv_vsetklen_e64+`, defined in
 <<integrated-matrix-sew-lambda-selection>>, returns a supported `KLEN`
 for software dispatch. The returned value must equal the nonzero
 `requested_klen` used to pack A and B. It is not a persistent hardware
@@ -574,7 +574,7 @@ matches the ascending accumulator-register-group order in
 .Intrinsic microkernel output organization
 [cols="1,1,1,3", options="header"]
 |===
-|EMUL_C |Tile rows |Tile columns |Packed tile order
+|`EMUL_C` |Tile rows |Tile columns |Packed tile order
 |16 |1 |1 |`c00` (stored as two `m8` halves)
 |8 |2 |1 |`c00`, `c10`
 |4 |2 |2 |`c00`, `c10`, `c01`, `c11`
@@ -785,7 +785,7 @@ void microdgemm_intrinsics
     }
 }
 ----
-<1> The SEW-qualified selector evaluates support for `SEW=64` independently
+<1> The `SEW`-qualified selector evaluates support for `SEW=64` independently
     of the incoming vector configuration. The exact-match assertion enforces
     the input-panel packing contract; a different selected value cannot be
     used with these panels.
@@ -839,7 +839,7 @@ is nonzero. This uses the state-independent selection rule in
 `requested_klen` parameter or packing geometry to match. The returned
 scalar `klen` is supplied explicitly to each tile load/store, following
 <<integrated-matrix-runtime-lambda-load-store>>; no persistent hardware
-KLEN setting is assumed. Each computational intrinsic independently
+`KLEN` setting is assumed. Each computational intrinsic independently
 specifies its geometry as described in
 <<integrated-matrix-intrinsic-compute-geometry>>.
 
@@ -1191,7 +1191,7 @@ Integer accumulation wraps modulo 2^`SEW`^.
 
 The Zvvm family uses the widening factor `W` to describe both the arithmetic widening ratio
 and the corresponding packing of input elements within each `SEW`-wide element group.
-The elements of accumulator `C` always have width `SEW` and corresponding element group size (EGS) of 1.
+The elements of accumulator `C` always have width `SEW` and corresponding element group size (`EGS`) of 1.
 
 When `W = 1`, the instruction is _non-widening_: each input element has width `SEW`,
 no packing occurs, and the element group sizes of inputs `A` and `B` are both 1.
@@ -1295,7 +1295,7 @@ constrain the behavior further, for example by requiring the exception.
 ====
 
 [#ime-geometry-fig]
-.Geometry of matrix tiles and element ordering for `VLEN`/`SEW` (vector length in C element width) = 32 and `KLEN`=4. Vector register groups are interpreted as 2D tiles. Vector element indices show the tile element order. (a) Non-widening case (W=1) with A, B, and C having the same SEW. (b) Double-widening case (W=2) with A and B at half the SEW of C, with two narrow input elements packed into each SEW-wide storage position.
+.Geometry of matrix tiles and element ordering for `VLEN`/`SEW` (vector length in C element width) = 32 and `KLEN`=4. Vector register groups are interpreted as 2D tiles. Vector element indices show the tile element order. (a) Non-widening case (`W`=1) with A, B, and C having the same `SEW`. (b) Double-widening case (`W`=2) with A and B at half the `SEW` of C, with two narrow input elements packed into each `SEW`-wide storage position.
 image::png/ime-geometry.png[width=100%, align=center, alt="Diagram of matrix tile geometry and multiplier configuration parameters."]
 
 The effective K-dimension of the multiplication (shared inner dimension of A and B^T^) is determined by `KLEN` from `vtype`, scaled by a per-instruction widening factor `W` and further multiplied by `LMUL`:
@@ -1308,11 +1308,11 @@ The effective K-dimension of the multiplication (shared inner dimension of A and
 This increases the effective K dimension of the tile by a factor of `LMUL`, as shown in <<ime-tile-lmul-fig>>.
 The blue arrows indicate the contiguous elements in the vector register groups that form the tiles in the ordering of element-wise 1D vector operations.
 Only integer values of `LMUL` are supported by the Zvvm family of Integrated Matrix extensions: `LMUL` ∈ {1, 2, 4, 8}.
-Fractional LMUL settings (`LMUL` < 1) are reserved.
-Executing any Zvvm instruction when `vtype.vlmul` does not encode an integer LMUL value in {1, 2, 4, 8} raises an illegal-instruction exception.
+Fractional `LMUL` settings (`LMUL` < 1) are reserved.
+Executing any Zvvm instruction when `vtype.vlmul` does not encode an integer `LMUL` value in {1, 2, 4, 8} raises an illegal-instruction exception.
 
 [#ime-tile-lmul-fig]
-.LMUL scaling of matrix tiles for LMUL=2 (left) and LMUL=4 (right).
+.`LMUL` scaling of matrix tiles for `LMUL`=2 (left) and `LMUL`=4 (right).
 image::png/ime-tile-lmul_2_4.png[width=100%, align=center, alt="Diagram showing LMUL scaling of matrix tiles."]
 
 [NOTE]
@@ -1336,28 +1336,28 @@ result defined by this specification.
 |===
 |Parameter |Value |Description
 
-|KLEN
+|`KLEN`
 |Selected implementation-supported nonzero value
 |Base K-dimension length: `SEW`-bit storage elements per row fragment
 in one vector register.
 
-|K~eff~
+|`K~eff~`
 |`KLEN` × `W` × `LMUL`
 |Logical input elements along the shared K dimension.
 
-|MLEN
+|`MLEN`
 |(`VLEN` / `SEW`) / `KLEN`
 |Rows of A and of the physical and active C tiles.
 
-|NLEN_MAX
-|MLEN
+|`NLEN_MAX`
+|`MLEN`
 |Maximum B rows and physical C columns.
 
-|NLEN
+|`NLEN`
 |`VL` / (`KLEN` × `LMUL`) (exact)
 |Active B rows and active B^T^ and C columns; `0 ≤ NLEN ≤ NLEN_MAX`.
 
-|EMUL_C
+|`EMUL_C`
 |`MLEN` / `KLEN`
 |Number of vector registers in the C accumulator group.
 |===
@@ -1389,9 +1389,9 @@ memory matrix elements are moved into or out of these in-register tiles.
 
 For a multiply-accumulate operation, the in-register input tile
 A~tile~ has shape
-MLEN × K~eff~ and is stored in row-major register
+`MLEN` × `K~eff~` and is stored in row-major register
 layout. The in-register input tile B~tile~ has shape
-NLEN × K~eff~ and is also stored in row-major register
+`NLEN` × `K~eff~` and is also stored in row-major register
 layout.
 
 The operation forms dot products between rows of A~tile~
@@ -1402,7 +1402,7 @@ Therefore,
 it is often clearer to view the same B~tile~ register
 contents as a transposed tile. This equivalent
 view is denoted B~tile~^T^, has shape
-K~eff~ × NLEN, and is stored in column-major register
+`K~eff~` × `NLEN`, and is stored in column-major register
 layout.
 
 The two views refer to the same register contents:
@@ -1420,7 +1420,7 @@ For every active accumulator element, the operation computes:
 [%unbreakable]
 ====
 [.text-center]
-C~tile~[i,j] ← C~tile~[i,j] + `SUM`~k=0~^K_eff−1^ A~tile~[i,k] × B~tile~^T^[k,j]
+C~tile~[i,j] ← C~tile~[i,j] + `SUM`~k=0~^`K_eff`−1^ A~tile~[i,k] × B~tile~^T^[k,j]
 ====
 
 Equivalently, the matrix operation on the in-register tiles is:
@@ -1450,7 +1450,7 @@ C~matrix~ ← C~matrix~ + A~matrix~ × B~matrix~,
 
 software loads or constructs in-register tiles such that the tile elements
 represent the desired matrix panels. For an
-MLEN × K~eff~ panel of A~matrix~,
+`MLEN` × `K~eff~` panel of A~matrix~,
 the natural relationship is:
 
 [%unbreakable]
@@ -1459,7 +1459,7 @@ the natural relationship is:
 A~tile~[i,k] = A~matrix~[i,k]
 ====
 
-For a K~eff~ × NLEN panel of
+For a `K~eff~` × `NLEN` panel of
 B~matrix~, the required relationship is:
 
 [%unbreakable]
@@ -1477,7 +1477,7 @@ B~tile~[j,k] = B~matrix~[k,j].
 ====
 
 Thus, the in-register B~tile~ object is a row-major
-NLEN × K~eff~ tile, while the arithmetic naturally uses
+`NLEN` × `K~eff~` tile, while the arithmetic naturally uses
 the equivalent column-major B~tile~^T^ view.
 
 If B~matrix~ is stored in column-major order in memory,
@@ -1557,7 +1557,7 @@ following meanings:
 |===
 
 Examples: `Zvvi8i32mm` (Int8 inputs, Int32 accumulator), `Zvvfp16fp32mm` (FP16 inputs,
-FP32 accumulator), `Zvvxofp8fp16mm` (MXFP8 inputs with BS=32, FP16 accumulator).
+FP32 accumulator), `Zvvxofp8fp16mm` (MXFP8 inputs with `BS`=32, FP16 accumulator).
 When the accumulator type matches the input type (e.g., `Zvvi16mm`, `Zvvfp32mm`),
 the output token is dropped.
 
@@ -1632,7 +1632,7 @@ see <<integrated-matrix-lambda>>.
 When the resulting `vtype.vill` is zero, a configuration instruction
 on an IME-legal (`VLEN`, `SEW`) configuration leaves `klen[2:0]`
 holding a supported nonzero value. Outside
-the IME-legal domain, no nonzero KLEN is permissible and the field
+the IME-legal domain, no nonzero `KLEN` is permissible and the field
 remains `000`.
 ====
 
@@ -1670,7 +1670,7 @@ In an upper-sector write, the payload has the following interpretation:
 |===
 
 A successful sector write preserves defined fields other than `vill`
-outside the selected sector, except for the KLEN revalidation on a
+outside the selected sector, except for the `KLEN` revalidation on a
 lower-sector write described below. The `vill` bit follows the base
 Vector configuration rules, subject to the upper-sector restriction below.
 Reserved `vtype` bits outside the selected sector remain zero.
@@ -1697,45 +1697,45 @@ On a successful lower-sector write, the `bs`, `altfmt_A`, and
 `altfmt_B` fields retain their previous values. The current value of
 `klen[2:0]` is evaluated against the resulting `VLEN` and `SEW`
 configuration.
-If the current nonzero KLEN value is supported for the resulting
+If the current nonzero `KLEN` value is supported for the resulting
 configuration, it is retained.
 Otherwise, if the resulting configuration is in the IME-legal domain
 (see <<integrated-matrix-lambda>>), the implementation shall select the
-largest supported nonzero KLEN value for that configuration; the
+largest supported nonzero `KLEN` value for that configuration; the
 supported set is nonempty there, so the selection yields a nonzero
 value.
 If the resulting configuration is outside the IME-legal domain (no
-nonzero KLEN is permissible), `klen[2:0]` is set to `000`.
+nonzero `KLEN` is permissible), `klen[2:0]` is set to `000`.
 
-`LMUL` does not affect whether a KLEN value is supported. Therefore,
+`LMUL` does not affect whether a `KLEN` value is supported. Therefore,
 a lower-sector write that changes only `LMUL` shall not change
 `klen[2:0]`.
 
 *Upper-sector writes.* A `vsetvli` with `vtypei[10] = 1` writes
 `bs`, `altfmt_A`, and `altfmt_B` from the payload and submits the
-payload's `klen[2:0]` as a KLEN write request for the current `VLEN`
+payload's `klen[2:0]` as a `KLEN` write request for the current `VLEN`
 and `SEW`. A successful upper-sector write preserves the lower sector,
 including `SEW` and `LMUL`.
 
-The KLEN request follows the write rules in <<integrated-matrix-lambda>>.
+The `KLEN` request follows the write rules in <<integrated-matrix-lambda>>.
 A nonzero request is processed according to the existing nonzero-write
 rule. A zero request is processed according to the preserve-or-initialize
 rule; it is not necessarily written as a literal zero. An unsupported
-nonzero KLEN request is canonicalized by those rules, rather than being
-an unsupported-`vtype` failure merely because that KLEN is unavailable.
+nonzero `KLEN` request is canonicalized by those rules, rather than being
+an unsupported-`vtype` failure merely because that `KLEN` is unavailable.
 
 The legality of particular `bs`, `altfmt_A`, and `altfmt_B`
 combinations is checked by the IME instruction that uses those fields.
 These bits are written as supplied by an upper-sector write; their
-combination with the selected KLEN does not introduce a new
+combination with the selected `KLEN` does not introduce a new
 configuration-time check.
 
 *Vector length and invalid configurations.* Both sectors retain the base
 Vector meanings of `rs1` and `rd`, the rules for selecting `vl` from
-AVL, and the resetting of `vstart` on normal completion. The value
-returned in `rd` is the resulting `vl`, not the selected KLEN.
+`AVL`, and the resetting of `vstart` on normal completion. The value
+returned in `rd` is the resulting `vl`, not the selected `KLEN`.
 A successful upper-sector update leaves `SEW` and `LMUL` unchanged
-and therefore does not change VLMAX. Subject to the existing restrictions,
+and therefore does not change `VLMAX`. Subject to the existing restrictions,
 the `rd=x0, rs1=x0` form can consequently update the upper sector while
 preserving `vl`. Configuration instructions do not adjust `vl` to
 satisfy the `LMUL` times `KLEN` divisibility requirement of an IME
@@ -1758,7 +1758,7 @@ before using an upper-sector update. The zero lower bits of an invalid
 encoding and writes a complete `vtype` value from `rs2`, including
 `klen[2:0]`, `bs`, `altfmt_A`, and `altfmt_B`. It remains available
 for configuration and context restore. The `klen[2:0]` bits supplied
-in `rs2` are a KLEN write request for the resulting `VLEN` and `SEW`,
+in `rs2` are a `KLEN` write request for the resulting `VLEN` and `SEW`,
 with the same zero and nonzero request rules described above. The
 `bs`, `altfmt_A`, and `altfmt_B` fields are written as supplied by
 `rs2`, with combination legality checked by the consuming IME instruction.
@@ -1767,7 +1767,7 @@ with the same zero and nonzero request rules described above. The
 ====
 The IME fields fall into two WARL classes. The supported values of
 `klen[2:0]` depend on (`VLEN`, `SEW`), so a lower-sector `SEW`
-change can require KLEN revalidation. The `bs`, `altfmt_A`, and
+change can require `KLEN` revalidation. The `bs`, `altfmt_A`, and
 `altfmt_B` fields are not geometry-constrained by `VLEN`/`SEW`;
 any encoding is representable. A lower-sector write retains those bits
 verbatim, and an upper-sector write or `vsetvl` writes the requested
@@ -1783,16 +1783,16 @@ A common programming idiom uses two adjacent `vsetvli` instructions:
 a lower-sector write followed by an upper-sector write. The first
 establishes the intended standard Vector configuration and vector length;
 the second can use `rd=x0, rs1=x0` to preserve that length while
-requesting the IME fields. This order evaluates the explicit KLEN request
+requesting the IME fields. This order evaluates the explicit `KLEN` request
 for the intended final `SEW`.
 
 Adjacency and lower-then-upper order are recommendations, not requirements.
 Either sector can be updated independently, and the reverse order is
-permitted when the initial vector configuration is valid. KLEN selection
+permitted when the initial vector configuration is valid. `KLEN` selection
 applies after each instruction, so different orders need not produce the
-same selected KLEN. In particular, an upper-sector request is first
+same selected `KLEN`. In particular, an upper-sector request is first
 evaluated for the current `SEW`, and a subsequent lower-sector write
-can cause further KLEN revalidation. Each instruction has its own
+can cause further `KLEN` revalidation. Each instruction has its own
 architectural effects; the pair is not an atomic configuration update.
 
 A future longer vector-configuration instruction can provide sufficient
@@ -1806,7 +1806,7 @@ configuration remains subject to the field-selection and legality rules
 specified here.
 ====
 
-==== Selected KLEN (`klen[2:0]`) field
+==== Selected `KLEN` (`klen[2:0]`) field
 
 The `klen[2:0]` field is a 3-bit WARL read/write field in the
 `vtype` CSR that holds the encoding of the dynamically selected `KLEN`.
@@ -1816,8 +1816,8 @@ the geometry of the accumulator tile C and, together with `W` and
 
     K_eff = KLEN × W × LMUL
 
-The set of supported nonzero KLEN values is an implementation-defined
-function of `VLEN` and `SEW`. `LMUL` does not affect whether a KLEN
+The set of supported nonzero `KLEN` values is an implementation-defined
+function of `VLEN` and `SEW`. `LMUL` does not affect whether a `KLEN`
 value is supported.
 
 A nonzero `KLEN` is _architecturally permissible_ for a given (`VLEN`,
@@ -1829,43 +1829,43 @@ when
 is an integer in {`1`, `2`, `4`, `8`, `16`}.
 
 The _IME-legal configuration domain_ is the set of (`VLEN`,
-`SEW`) for which at least one architecturally permissible nonzero KLEN
-exists. Note that KLEN = `1` is permissible only when
+`SEW`) for which at least one architecturally permissible nonzero `KLEN`
+exists. Note that `KLEN` = `1` is permissible only when
 `SEW ≤ VLEN ≤ 16 × SEW`; for `VLEN > 16 × SEW`, the minimum
-permissible KLEN is larger than `1`, and for `VLEN < SEW` no KLEN is
+permissible `KLEN` is larger than `1`, and for `VLEN < SEW` no `KLEN` is
 permissible (the configuration lies outside the IME-legal domain).
 
 *Implementation requirement.* For every (`VLEN`, `SEW`) in the IME-legal
 configuration domain, an implementation shall support at least one
-architecturally permissible nonzero KLEN value. Consequently, within
-that domain the set of supported nonzero KLEN values is nonempty.
+architecturally permissible nonzero `KLEN` value. Consequently, within
+that domain the set of supported nonzero `KLEN` values is nonempty.
 After a configuration instruction whose resulting `vtype.vill` is zero,
 `klen[2:0]` holds a supported nonzero value; `000` is never produced
 as a selected value in that valid configuration.
 
-For a (`VLEN`, `SEW`) outside the IME-legal domain, no nonzero KLEN is
+For a (`VLEN`, `SEW`) outside the IME-legal domain, no nonzero `KLEN` is
 permissible; `klen[2:0]` remains `000` and any IME instruction that
-requires a dynamic KLEN raises an illegal-instruction exception.
+requires a dynamic `KLEN` raises an illegal-instruction exception.
 
-One discovery mechanism is to attempt to program each nonzero KLEN
+One discovery mechanism is to attempt to program each nonzero `KLEN`
 encoding and read back the value that is retained.
 
 [NOTE]
 ====
 This `vtype`-write discovery path WARL-clamps an unsupported nonzero
 request to a supported value (see the write rules below). The
-instruction-immediate KLEN field of a tile load/store behaves
+instruction-immediate `KLEN` field of a tile load/store behaves
 _oppositely_: an unsupported nonzero immediate is not clamped and raises
 an illegal-instruction exception (see <<integrated-matrix-tile-ls-legality>>).
 For discovery, the useful path is the `vtype`-write path, because only
 that path reads back a clamped value.
 ====
 
-.klen[2:0] (selected KLEN) encoding
+.`klen[2:0]` (selected `KLEN`) encoding
 [cols="1,1,1,1"]
 [%autowidth,float="center",align="center",options="header"]
 |===
-3+| klen[2:0] | Selected KLEN
+3+| `klen[2:0]` | Selected `KLEN`
 
 | 0 | 0 | 0 | _no selected klen_
 | 0 | 0 | 1 | 1
@@ -1880,29 +1880,29 @@ that path reads back a clamped value.
 [#integrated-matrix-lambda,reftext="KLEN write rules"]
 A write of `000` is a preserve-or-initialize request:
 
-* If the current nonzero KLEN value is supported for the resulting
+* If the current nonzero `KLEN` value is supported for the resulting
   (`VLEN`, `SEW`) configuration, that value is retained.
 
 * Otherwise, if the configuration is in the IME-legal domain, the
-  implementation shall select the largest supported nonzero KLEN value
+  implementation shall select the largest supported nonzero `KLEN` value
   for the resulting configuration; if the configuration is outside the
   IME-legal domain, `klen[2:0]` is set to `000`.
 
 Within the IME-legal domain the supported set is nonempty, so a `000`
 write results in a supported nonzero selected value.
 
-A nonzero write requests the corresponding KLEN value.
+A nonzero write requests the corresponding `KLEN` value.
 
 If the requested value is supported for the resulting (`VLEN`, `SEW`)
 configuration, that value is retained.
 
 If the requested value is not supported but the configuration is in the
 IME-legal domain, the implementation shall select the largest supported
-nonzero KLEN value that is less than or equal to the requested value;
+nonzero `KLEN` value that is less than or equal to the requested value;
 if no supported value is less than or equal to the request, it shall
-select the smallest supported nonzero KLEN value.
+select the smallest supported nonzero `KLEN` value.
 
-If the configuration is outside the IME-legal domain, no nonzero KLEN
+If the configuration is outside the IME-legal domain, no nonzero `KLEN`
 is permissible and `klen[2:0]` is set to `000`.
 
 A configuration instruction whose resulting `vtype.vill` is zero
@@ -1911,40 +1911,40 @@ and whose configuration is in the IME-legal domain never selects
 and is also observable in an unconfigured or invalid `vtype`.
 Base Vector instructions may execute when `vtype.vill = 0` and
 `klen[2:0] = 000`; an IME instruction that requires a dynamic
-KLEN raises an illegal-instruction exception when `klen[2:0] = 000`.
+`KLEN` raises an illegal-instruction exception when `klen[2:0] = 000`.
 
 [NOTE]
 ====
-The `000` KLEN encoding carries two distinct meanings, depending on
+The `000` `KLEN` encoding carries two distinct meanings, depending on
 where it appears:
 
 * *As a `vtype` write request* (the `klen` bits supplied by an
   upper-sector `vsetvli` or by `vsetvl`, or the value written by
   `+__riscv_vsetklen(0)+`): it is a
   preserve-or-initialize request. Within the IME-legal domain, this
-  request preserves a valid current KLEN or selects the largest
-  supported nonzero KLEN. Outside the IME-legal domain, no nonzero
-  KLEN is permissible and the field remains `000`.
+  request preserves a valid current `KLEN` or selects the largest
+  supported nonzero `KLEN`. Outside the IME-legal domain, no nonzero
+  `KLEN` is permissible and the field remains `000`.
 
 * *As a tile load/store instruction immediate*: it means "use
   `vtype.klen`" for that instruction. It does not write
   `vtype.klen` and is distinct from a `vtype` write of zero.
 
-Thus, `000` is not a selected nonzero KLEN value. It denotes that no
-selected KLEN is available, which can occur in an unconfigured `vtype`,
+Thus, `000` is not a selected nonzero `KLEN` value. It denotes that no
+selected `KLEN` is available, which can occur in an unconfigured `vtype`,
 when `vtype.vill = 1`, or outside the IME-legal (`VLEN`, `SEW`) domain.
 ====
 
 [#integrated-matrix-altfmt]
 ==== Alternate floating-point format for the output (`altfmt`)
 
-The Zvvm Integrated Matrix floating-point extensions use the _altfmt_ field (as defined by Zvfbfa) to select the floating-point format of the elements in the output accumulator matrix C, in conjunction with `vsew`.
+The Zvvm Integrated Matrix floating-point extensions use the `altfmt` field (as defined by Zvfbfa) to select the floating-point format of the elements in the output accumulator matrix C, in conjunction with `vsew`.
 
-.Output data type encoding (altfmt × vsew[2:0])
+.Output data type encoding (`altfmt` × `vsew[2:0]`)
 [cols="1,1,1,1,1"]
 [%autowidth,float="center",align="center",options="header"]
 |===
-| altfmt 3+| vsew[2:0] | FP format
+| `altfmt` 3+| `vsew[2:0]` | FP format
 
 | 0 | 0 | 0 | 0 | E4M3 (OFP8)
 | 1 | 0 | 0 | 0 | E5M2 (OFP8)
@@ -1985,11 +1985,11 @@ For floating-point multiply-accumulate instructions, `altfmt_A` and `altfmt_B` s
 These fields select a format only for sub-word floating-point input operands (OFP8, 16-bit FP).
 For IEEE binary32 and IEEE binary64 inputs only `altfmt_A` = `altfmt_B` = 0 is defined; the encodings `altfmt_A` = 1 and `altfmt_B` = 1 are _reserved_ at these widths and raise an illegal-instruction exception (see <<integrated-matrix-altfmt-32-64>>).
 
-.FP input data type encoding (altfmt_A or altfmt_B × input element width)
+.FP input data type encoding (`altfmt_A` or `altfmt_B` × input element width)
 [cols="1,2,2"]
 [%autowidth,float="center",align="center",options="header"]
 |===
-| altfmt_A / altfmt_B | Input element width | FP format
+| `altfmt_A` / `altfmt_B` | Input element width | FP format
 
 | 0 | 4-bit | E2M1 (OFP4)
 | 1 | 4-bit | _reserved_
@@ -2007,11 +2007,11 @@ For IEEE binary32 and IEEE binary64 inputs only `altfmt_A` = `altfmt_B` = 0 is d
 
 For integer multiply-accumulate instructions, `altfmt_A` and `altfmt_B` select whether the corresponding input operand is interpreted as signed or unsigned.
 
-.Integer input signedness encoding (altfmt_A or altfmt_B)
+.Integer input signedness encoding (`altfmt_A` or `altfmt_B`)
 [cols="1,2"]
 [%autowidth,float="center",align="center",options="header"]
 |===
-| altfmt_A / altfmt_B | Interpretation
+| `altfmt_A` / `altfmt_B` | Interpretation
 
 | 0 | Signed
 | 1 | Unsigned
@@ -2041,7 +2041,7 @@ specified in <<integrated-matrix-vtype-config>>.
 [cols="1,2"]
 [%autowidth,float="center",align="center",options="header"]
 |===
-| bs | Block size
+| `bs` | Block size
 
 | 0 | 32 elements
 | 1 | 16 elements
@@ -2094,20 +2094,20 @@ position contains `W` contiguous packed narrow elements that the multiply-accumu
 instruction consumes as a sub-dot-product.
 
 [#ime-tile-widening-fig]
-.Element distribution and tile geometry example for L=32, SEW wide elements (left), two SEW/2 wide elements packed per SEW (middle), and four SEW/4 wide elements per SEW (right). Widening by a factor W (with the corresponding packing of W narrow elements per SEW-wide slot) increases the effective K dimension of the tile by a factor of W.
+.Element distribution and tile geometry example for `L`=32, `SEW` wide elements (left), two `SEW`/2 wide elements packed per `SEW` (middle), and four `SEW`/4 wide elements per `SEW` (right). Widening by a factor `W` (with the corresponding packing of `W` narrow elements per `SEW`-wide slot) increases the effective K dimension of the tile by a factor of `W`.
 image::png/ime-tile-widening.png[align="center"]
 
-===== Byte-sized and wider elements (EEW ≥ 8)
+===== Byte-sized and wider elements (`EEW` ≥ 8)
 
-When the input element width is 8 bits or wider (EEW ∈ {8, 16, 32, 64}), the
+When the input element width is 8 bits or wider (`EEW` ∈ {8, 16, 32, 64}), the
 elements within the input register group follow standard RISC-V V element
-ordering: element _k_ at width EEW occupies bits
-[_k_ × EEW + EEW − 1 : _k_ × EEW] of the register group. This is
+ordering: element _k_ at width `EEW` occupies bits
+[_k_ × `EEW` + `EEW` − 1 : _k_ × `EEW`] of the register group. This is
 identical to the layout produced by a vector load at the same element width
-(e.g., `vle8.v` for EEW=8) and requires no special data preparation beyond
+(e.g., `vle8.v` for `EEW`=8) and requires no special data preparation beyond
 the tile load itself.
 
-===== Sub-byte elements (EEW = 4)
+===== Sub-byte elements (`EEW` = 4)
 
 Four-bit input elements (OFP4 (E2M1), Int4) are packed two per byte
 in little-endian nibble order:
@@ -2121,7 +2121,7 @@ This extends the standard RISC-V V element-indexing convention to sub-byte
 widths: element _k_ at width 4 occupies bits [4__k__ + 3 : 4__k__] of the
 register group, consistent with the formula for all element widths.
 
-Because tile loads operate at SEW (≥ 8 bits), each loaded byte already
+Because tile loads operate at `SEW` (≥ 8 bits), each loaded byte already
 contains a naturally ordered pair of 4-bit elements. Software preparing
 input data in memory must pack adjacent elements within each byte
 accordingly.
@@ -2149,12 +2149,12 @@ The following table lists the integer matrix tile multiplication instructions. T
 
 [cols="3,1,1,1", options="header", width="70%"]
 |===
-| Mnemonic | W | A/B element width | C element width
+| Mnemonic | `W` | A/B element width | C element width
 
-| `vmmacc.vv vd, vs1, vs2`    | 1 | SEW     | SEW
-| `vwmmacc.vv vd, vs1, vs2`  | 2 | SEW/2   | SEW
-| `vqmmacc.vv vd, vs1, vs2` | 4 | SEW/4   | SEW
-| `v8wmmacc.vv vd, vs1, vs2` | 8 | SEW/8   | SEW
+| `vmmacc.vv vd, vs1, vs2`    | 1 | `SEW`     | `SEW`
+| `vwmmacc.vv vd, vs1, vs2`  | 2 | `SEW`/2   | `SEW`
+| `vqmmacc.vv vd, vs1, vs2` | 4 | `SEW`/4   | `SEW`
+| `v8wmmacc.vv vd, vs1, vs2` | 8 | `SEW`/8   | `SEW`
 |===
 
 Vector masking is not supported on matrix multiply-accumulate instructions.
@@ -2182,7 +2182,7 @@ is raised.
 
 ===== Integer accumulation
 
-For the unscaled integer multiply-accumulate instructions, all intermediate results are reduced modulo 2^SEW^.
+For the unscaled integer multiply-accumulate instructions, all intermediate results are reduced modulo 2^`SEW`^.
 Because modular addition is both associative and commutative, the final result is uniquely defined regardless of the accumulation order or grouping factor.
 
 The microscaled integer-input forms (`vfwimmacc.vv`, `vfqimmacc.vv`,
@@ -2239,15 +2239,15 @@ semantics of these scale values are defined in
 
 [cols="4,1,1,1,4", options="header"]
 |===
-| Mnemonic | W | A/B element width | C element width | Remark
+| Mnemonic | `W` | A/B element width | C element width | Remark
 
-| `vfmmacc.vv vd, vs1, vs2`              | 1 | SEW     | SEW | floating-point A/B tiles only
-| `vfwmmacc.vv vd, vs1, vs2[, v0.scale]` | 2 | SEW/2   | SEW | floating-point and MX-scaled A/B tiles
-| `vfqmmacc.vv vd, vs1, vs2[, v0.scale]` | 4 | SEW/4   | SEW | floating-point and MX-scaled A/B tiles
-| `vf8wmmacc.vv vd, vs1, vs2[, v0.scale]`| 8 | SEW/8   | SEW | floating-point and MX-scaled A/B tiles
-| `vfwimmacc.vv vd, vs1, vs2, v0.scale`  | 2 | SEW/2   | SEW | only MX-scaled integer A/B tiles
-| `vfqimmacc.vv vd, vs1, vs2, v0.scale`  | 4 | SEW/4   | SEW | only MX-scaled integer A/B tiles
-| `vf8wimmacc.vv vd, vs1, vs2, v0.scale` | 8 | SEW/8   | SEW | only MX-scaled integer A/B tiles
+| `vfmmacc.vv vd, vs1, vs2`              | 1 | `SEW`     | `SEW` | floating-point A/B tiles only
+| `vfwmmacc.vv vd, vs1, vs2[, v0.scale]` | 2 | `SEW`/2   | `SEW` | floating-point and MX-scaled A/B tiles
+| `vfqmmacc.vv vd, vs1, vs2[, v0.scale]` | 4 | `SEW`/4   | `SEW` | floating-point and MX-scaled A/B tiles
+| `vf8wmmacc.vv vd, vs1, vs2[, v0.scale]`| 8 | `SEW`/8   | `SEW` | floating-point and MX-scaled A/B tiles
+| `vfwimmacc.vv vd, vs1, vs2, v0.scale`  | 2 | `SEW`/2   | `SEW` | only MX-scaled integer A/B tiles
+| `vfqimmacc.vv vd, vs1, vs2, v0.scale`  | 4 | `SEW`/4   | `SEW` | only MX-scaled integer A/B tiles
+| `vf8wimmacc.vv vd, vs1, vs2, v0.scale` | 8 | `SEW`/8   | `SEW` | only MX-scaled integer A/B tiles
 |===
 
 Vector masking is not supported on matrix multiply-accumulate instructions.
@@ -2284,15 +2284,15 @@ for the supported vector floating-point element widths does not apply to
 these instructions; their dependencies are exactly those listed in
 <<tbl-extensions>> and <<tbl-mx-extensions>>.
 This holds for `vfwimmacc.vv`, `vfqimmacc.vv`, and `vf8wimmacc.vv` although
-they are encoded as the `vm=0` forms of OPIVV opcodes; the `vm=1` integer
+they are encoded as the `vm=0` forms of `OPIVV` opcodes; the `vm=1` integer
 forms of those opcodes are not floating-point instructions.
 
 The floating-point format of each operand tile is controlled by fields in `vtype`:
 
-* `altfmt_A` and `altfmt_B` select the FP format for A and B input elements, interpreted in conjunction with the input element width SEW÷W (see <<integrated-matrix-altfmt-inputs>>).
+* `altfmt_A` and `altfmt_B` select the FP format for A and B input elements, interpreted in conjunction with the input element width `SEW`÷`W` (see <<integrated-matrix-altfmt-inputs>>).
   The A and B input tiles may use different formats (`altfmt_A` ≠ `altfmt_B`);
   see <<mixed-format-inputs>> for extension requirements.
-* `altfmt` (as defined by Zvfbfa) selects the FP format for the C accumulator elements, interpreted in conjunction with SEW (see <<integrated-matrix-altfmt>>).
+* `altfmt` (as defined by Zvfbfa) selects the FP format for the C accumulator elements, interpreted in conjunction with `SEW` (see <<integrated-matrix-altfmt>>).
 
 [#mixed-format-inputs]
 ==== Mixed-format inputs (`altfmt_A` ≠ `altfmt_B`)
@@ -2406,10 +2406,10 @@ the instruction raises an illegal-instruction exception.
 |===
 | Instruction | Output format | Required extensions (both must be present)
 
-| vfmmacc.vv  | FP16 (SEW=16)          | Zvvfp16mm AND Zvvbf16mm
-| vfmmacc.vv  | BF16 (SEW=16)          | Zvvfp16mm AND Zvvbf16mm
-| vfwmmacc.vv | FP32 (SEW=32)          | Zvvfp16fp32mm AND Zvvbf16fp32mm
-| vfqmmacc.vv| FP64 (SEW=64)          | Zvvfp16fp64mm AND Zvvbf16fp64mm
+| `vfmmacc.vv`  | FP16 (`SEW`=16)          | Zvvfp16mm AND Zvvbf16mm
+| `vfmmacc.vv`  | BF16 (`SEW`=16)          | Zvvfp16mm AND Zvvbf16mm
+| `vfwmmacc.vv` | FP32 (`SEW`=32)          | Zvvfp16fp32mm AND Zvvbf16fp32mm
+| `vfqmmacc.vv`| FP64 (`SEW`=64)          | Zvvfp16fp64mm AND Zvvbf16fp64mm
 |===
 
 If the required extensions are not both present, the instruction raises an illegal-instruction exception.
@@ -2447,7 +2447,7 @@ Final accumulation into the C accumulator format uses the dynamic rounding mode 
 Any intermediate grouping, partial-sum formation, and optional rounding of partial sums follow <<arithmetic-considerations>>.
 Floating-point exception flags are accumulated into `fflags`.
 
-The K-dimension, tile-dimension formulas, EMUL_C, and instruction-to-widening-factor mapping are the same as for the integer family (see <<zvvmm>>); the floating-point mnemonics are `vfmmacc.vv` (W=1), `vfwmmacc.vv` (W=2), `vfqmmacc.vv` (W=4), and `vf8wmmacc.vv` (W=8).
+The K-dimension, tile-dimension formulas, `EMUL_C`, and instruction-to-widening-factor mapping are the same as for the integer family (see <<zvvmm>>); the floating-point mnemonics are `vfmmacc.vv` (`W`=1), `vfwmmacc.vv` (`W`=2), `vfqmmacc.vv` (`W`=4), and `vf8wmmacc.vv` (`W`=8).
 
 As with the integer multiply-accumulate instructions, vector masking is not
 supported. When `vm=0`, the instruction does not apply a vector mask;
@@ -2466,18 +2466,18 @@ Each multiply-accumulate instruction computes, for every output element C~i,j~:
 [%unbreakable]
 ====
 [.text-center]
-C~i,j~ ← C~i,j~ + `SUM`~k=0~^K_eff−1^ A~tile~[i,k] × B~tile~^T^[k,j]
+C~i,j~ ← C~i,j~ + `SUM`~k=0~^`K_eff`−1^ A~tile~[i,k] × B~tile~^T^[k,j]
 ====
 
-where K~eff~ = `KLEN` × `W` × `LMUL`.
-This section specifies how the K~eff~ product terms may be grouped and when intermediate rounding is permitted.
+where `K~eff~` = `KLEN` × `W` × `LMUL`.
+This section specifies how the `K~eff~` product terms may be grouped and when intermediate rounding is permitted.
 
 ===== Sub-dot-products
 
 When `W` > `1`, the `W` narrow input-element pairs packed within one accumulator-width (`SEW`-bit) position form a natural computational unit called a _sub-dot-product_.
 The `W` multiplications of (`SEW÷W`)-bit elements are performed and their products summed.
 
-There are K~eff~ ÷ `W` = `KLEN` × `LMUL` sub-dot-products per output element.
+There are `K~eff~` ÷ `W` = `KLEN` × `LMUL` sub-dot-products per output element.
 
 When `W` = `1`, a sub-dot-product consists of a single product term.
 That term is the exact mathematical product of the corresponding input values.
@@ -2491,7 +2491,7 @@ Therefore, it is enough to specify the result of the computation
 [%unbreakable]
 ====
 [.text-center]
-C~i,j~ ← C~i,j~ + `SUM`~k=0~^`KLEN`×W−1^ A~tile~[i,k] × B~tile~^T^[k,j]
+C~i,j~ ← C~i,j~ + `SUM`~k=0~^`KLEN`×`W`−1^ A~tile~[i,k] × B~tile~^T^[k,j]
 ====
 
 An implementation partitions the `KLEN` sub-dot-products for each output element into consecutive groups of `G` sub-dot-products.
@@ -2584,10 +2584,10 @@ Each group updates the running accumulator as follows:
 [%unbreakable]
 ====
 [.text-center]
-`acc` ← round~frm~(`acc` + `P`).
+`acc` ← round~`frm`~(`acc` + `P`).
 ====
 
-Here, round~frm~ rounds to the C accumulator format using the rounding mode
+Here, round~`frm`~ rounds to the C accumulator format using the rounding mode
 specified by `frm`. Each update uses the rounded accumulator value produced
 by the immediately preceding group; the first update uses the
 pre-instruction value of C~i,j~. The accumulator is not reinitialized at an
@@ -2626,7 +2626,7 @@ accumulation is performed:
 [%unbreakable]
 ======
 [.text-center]
-round~frm~(`acc` + `P`)
+round~`frm`~(`acc` + `P`)
 ======
 
 This two-stage rounding can differ from an accumulation performed with the
@@ -2798,7 +2798,7 @@ Implementations are free to declare any other `psm=1` reduction (for example, a 
 A Zvvm implementation can produce exactly the same results as the analogous Zvtm implementation when operating on 16- and 8-bit inputs by disclosing `psm=1` with RVBNA at the standard parameters described above, `rnd=rto`, and a suitable architectural value of `G`: `G=2` for 16-bit inputs with 32-bit outputs, and `G=1` for 8-bit inputs with 32-bit outputs.
 For input element widths of 32 bits or greater, compatibility with the analogous Zvtm instruction is obtained with `G=1`, `psm=0`, and `rnd=frm` so that each group contains a single product and the partial sum `S` is that product rounded according to `frm`.
 
-In a *systolic-array* datapath, `G` is typically 1: each sub-dot-product is rounded and added to C immediately, yielding `KLEN` × LMUL rounding additions per output element.
+In a *systolic-array* datapath, `G` is typically 1: each sub-dot-product is rounded and added to C immediately, yielding `KLEN` × `LMUL` rounding additions per output element.
 
 In an *outer-product* datapath, `G` is typically on the order of `KLEN` (e.g., `KLEN`, `KLEN`÷2, `KLEN`÷4, or `KLEN`÷8): multiple sub-dot-products are accumulated at extended internal precision before a single rounding and C addition.
 This significantly reduces the number of expensive full-precision additions.
@@ -2963,7 +2963,7 @@ demonstrates that a block size of 16 significantly improves accuracy for
 activation tensors with outliers.
 
 [#ime-block-scaling-mul]
-.Block scaling multiplication example with SEW=16, `KLEN`=4, W=4, LMUL=1. Block scales are applied along rows of A~tile~ and columns of B~tile~^T^.
+.Block scaling multiplication example with `SEW`=16, `KLEN`=4, `W`=4, `LMUL`=1. Block scales are applied along rows of A~tile~ and columns of B~tile~^T^.
 image::png/ime-block-scaling.png[align="center", width="50%"]
 
 The Integrated Matrix extensions support microscaling on widening
@@ -2995,12 +2995,12 @@ When microscaling is active (`vm=0`), each output element is computed as:
 [%unbreakable]
 ====
 [.text-center]
-C~i,j~ ← C~i,j~ + `SUM`~s=0~^S_blocks−1^ (`scale_A`~i,s~ × `scale_B`~j,s~ × (`SUM`~k∈block(s)~ A~tile~[i,k] × B~tile~^T^[k,j]))
+C~i,j~ ← C~i,j~ + `SUM`~s=0~^`S_blocks`−1^ (`scale_A`~i,s~ × `scale_B`~j,s~ × (`SUM`~k∈block(s)~ A~tile~[i,k] × B~tile~^T^[k,j]))
 ====
 
-where `S_blocks` = ⌈K_eff / block_size⌉ is the number of scale blocks
+where `S_blocks` = ⌈`K_eff` / `block_size`⌉ is the number of scale blocks
 per row or column, and block(_s_) covers elements
-[_s_ × block_size, min((_s_ + 1) × block_size, K_eff) − 1].
+[_s_ × `block_size`, min((_s_ + 1) × `block_size`, `K_eff`) − 1].
 
 `scale_A`~i,s~ and `scale_B`~j,s~ are the per-block scales held in `v0`
 for row _i_ and column _j_ of block _s_, according to the scale format
@@ -3143,7 +3143,7 @@ flags.
 Finally, the scaled partial sum `S` is accumulated into the running value
 of C~i,j~ by computing
 
-C~i,j~ ← round~frm~(C~i,j~ + S).
+C~i,j~ ← round~`frm`~(C~i,j~ + S).
 
 [NOTE]
 ====
@@ -3170,41 +3170,41 @@ Each 8-bit field has the E8M0 interpretation defined in
 <<integrated-matrix-scale-formats>>.
 
 [#ime-block-scale-v0]
-.E8M0 block scales are folded into `v0` as 16-bit paired-scale elements, separated by the row stride R = `KLEN` × SEW / _pw_. Each paired-scale element supplies `scale_A` and `scale_B` for up to `block_size` consecutive logical input elements along the K dimension in the corresponding row of A~tile~ and column of B~tile~^T^; the final block may contain fewer elements. `block_size` is 32 when `bs=0` and 16 when `bs=1`. In matrix-tile representation, `v0` has the paired scales arranged in the correct scale rows. In a multi-lane setup, the scales are distributed across the lanes appropriately.
+.E8M0 block scales are folded into `v0` as 16-bit paired-scale elements, separated by the row stride `R` = `KLEN` × `SEW` / `pw`. Each paired-scale element supplies `scale_A` and `scale_B` for up to `block_size` consecutive logical input elements along the K dimension in the corresponding row of A~tile~ and column of B~tile~^T^; the final block may contain fewer elements. `block_size` is 32 when `bs=0` and 16 when `bs=1`. In matrix-tile representation, `v0` has the paired scales arranged in the correct scale rows. In a multi-lane setup, the scales are distributed across the lanes appropriately.
 image::png/ime-mx-v0-format.png[width="80%", align="center"]
 
-Let _sw_ be the width in bits of one encoded scale and _pw_ = 2 × _sw_
+Let `sw` be the width in bits of one encoded scale and `pw` = 2 × `sw`
 the width of a paired-scale element. For every scale format defined by this
-version, _sw_ = 8 and _pw_ = 16.
+version, `sw` = 8 and `pw` = 16.
 
 A future extension may define an additional scale format. An additional
 8-bit scale format may reuse this paired-scale layout only when explicitly
 specified by that extension. A scale format wider or narrower than 8 bits
 shall define its physical scale layout, row-stride and capacity rules,
 instruction-legality rules, and software loading and packing conventions.
-Support for such a format is not implied by the generic _sw_ and _pw_
+Support for such a format is not implied by the generic `sw` and `pw`
 notation used below.
 
-The row stride in `v0` is R = `KLEN` × SEW ÷ _pw_ in units of _pw_-bit elements (see <<ime-block-scale-v0>>).
+The row stride in `v0` is `R` = `KLEN` × `SEW` ÷ `pw` in units of `pw`-bit elements (see <<ime-block-scale-v0>>).
 
 Within each physical row stride, positions _s_ with
 `0 ≤ s < S_blocks` correspond to scale blocks, where
 
     S_blocks = ⌈K_eff / block_size⌉.
 
-Element index _p_ = _m_ × R + _s_ addresses the scale pair for block
+Element index _p_ = _m_ × `R` + _s_ addresses the scale pair for block
 _s_.
 
 For `scale_A`, index _m_ identifies row _m_ of
 A~tile~. For `scale_B`, index _m_ identifies column
 _m_ of B~tile~^T^. Specifically:
 
-* `scale_A`~m,s~ is the lower _sw_ bits of the _pw_-bit element at index (m × R + s).
+* `scale_A`~m,s~ is the lower `sw` bits of the `pw`-bit element at index (m × `R` + s).
 
-* `scale_B`~m,s~ is the upper _sw_ bits of the _pw_-bit element at index (m × R + s).
+* `scale_B`~m,s~ is the upper `sw` bits of the `pw`-bit element at index (m × `R` + s).
 
 The paired-scale layout is provisioned for the fixed physical tile
-dimensions. It contains `MLEN` row strides of `R` _pw_-bit elements, where
+dimensions. It contains `MLEN` row strides of `R` `pw`-bit elements, where
 `NLEN_MAX` is the maximum B~tile~^T^/C column count and
 
     MLEN = NLEN_MAX = VLEN / (SEW × KLEN).
@@ -3230,38 +3230,38 @@ independent of the active value of `NLEN`. Some fields may be inactive because
 of partial columns or padding.
 
 [#ime-mx-v0-lanes]
-.Example of the E8M0 8-bit-scale/16-bit-pair layout in a 4-lane setup for two blocks per row of A~tile~ and per column of B~tile~^T^. The red lines symbolize the split of the vector register group across the lanes. The R-strided scale distribution in `v0` leads to the correct lane-wise block-scale layout.
+.Example of the E8M0 8-bit-scale/16-bit-pair layout in a 4-lane setup for two blocks per row of A~tile~ and per column of B~tile~^T^. The red lines symbolize the split of the vector register group across the lanes. The `R`-strided scale distribution in `v0` leads to the correct lane-wise block-scale layout.
 image::png/ime-mx-v0-lanes.png[width="69%", align="center"]
 
 **Physical-layout capacity proof:**
 
-MLEN × R = (VLEN / (SEW × KLEN)) × (KLEN × SEW / _pw_) = VLEN / _pw_.
+`MLEN` × `R` = (`VLEN` / (`SEW` × `KLEN`)) × (`KLEN` × `SEW` / `pw`) = `VLEN` / `pw`.
 
-Each of the VLEN / _pw_ positions is a _pw_-bit element, so the total is
-exactly VLEN bits — the physical paired-scale layout occupies exactly one
+Each of the `VLEN` / `pw` positions is a `pw`-bit element, so the total is
+exactly `VLEN` bits — the physical paired-scale layout occupies exactly one
 vector register in every legal configuration.
 
-**R ≥ S_blocks proof** (tile stride is never smaller than the active count):
+**`R` ≥ `S_blocks` proof** (tile stride is never smaller than the active count):
 
-* block_size = 32: The encoding tables (<<tbl-fp-encoding-map>>,
-  <<tbl-intmx-encoding-map>>) mark all combinations with W × LMUL > 2 × SEW
-  as _reserved_, so every legal encoding satisfies W × LMUL ≤ 2 × SEW.
-  Therefore K_eff = KLEN × W × LMUL ≤ 2 × KLEN × SEW, giving
-  S_blocks = ⌈K_eff / 32⌉ ≤ ⌈2 × KLEN × SEW / 32⌉ ≤ KLEN × SEW / _pw_ = R
-  (with _pw_ = 16 in this version).
-* block_size = 16: The BS=16 legality check (W × LMUL ≤ SEW, stated in
+* `block_size` = 32: The encoding tables (<<tbl-fp-encoding-map>>,
+  <<tbl-intmx-encoding-map>>) mark all combinations with `W` × `LMUL` > 2 × `SEW`
+  as _reserved_, so every legal encoding satisfies `W` × `LMUL` ≤ 2 × `SEW`.
+  Therefore `K_eff` = `KLEN` × `W` × `LMUL` ≤ 2 × `KLEN` × `SEW`, giving
+  `S_blocks` = ⌈`K_eff` / 32⌉ ≤ ⌈2 × `KLEN` × `SEW` / 32⌉ ≤ `KLEN` × `SEW` / `pw` = `R`
+  (with `pw` = 16 in this version).
+* `block_size` = 16: The `BS`=16 legality check (`W` × `LMUL` ≤ `SEW`, stated in
   each instruction's Exceptions section) ensures
-  K_eff = KLEN × W × LMUL ≤ KLEN × SEW, giving
-  S_blocks = ⌈K_eff / 16⌉ ≤ ⌈KLEN × SEW / 16⌉ ≤ KLEN × SEW / _pw_ = R
-  (with _pw_ = 16 in this version).
+  `K_eff` = `KLEN` × `W` × `LMUL` ≤ `KLEN` × `SEW`, giving
+  `S_blocks` = ⌈`K_eff` / 16⌉ ≤ ⌈`KLEN` × `SEW` / 16⌉ ≤ `KLEN` × `SEW` / `pw` = `R`
+  (with `pw` = 16 in this version).
 
-When `S_blocks` < R, positions _s_ ∈ [`S_blocks`, R) within each row are padding and their
+When `S_blocks` < `R`, positions _s_ ∈ [`S_blocks`, `R`) within each row are padding and their
 contents are ignored by the instruction.
 
-.E8M0 scale-layout parameters (block_size = 32, VLEN = 256)
+.E8M0 scale-layout parameters (`block_size` = 32, `VLEN` = 256)
 [cols="1,1,1,1,1,1,1,1", options="header"]
 |===
-| SEW | KLEN | W | LMUL | MLEN | S_blocks | R | 16-bit extent (MLEN×R)
+| `SEW` | `KLEN` | `W` | `LMUL` | `MLEN` | `S_blocks` | `R` | 16-bit extent (`MLEN`×`R`)
 
 | 8  | 2 | 1 | 1 | 16 | 1 | 1 | 16
 | 8  | 2 | 1 | 8 | 16 | 1 | 1 | 16
@@ -3271,7 +3271,7 @@ contents are ignored by the instruction.
 | 16 | 1 | 1 | 2 | 16 | 1 | 1 | 16
 | 16 | 1 | 2 | 1 | 16 | 1 | 1 | 16
 | 16 | 1 | 4 | 1 | 16 | 1 | 1 | 16
-| 16 | 1 | 4 | 8 | 16 | 1 | 1 | 16 ^footnote:packfull[S_blocks = R: fully packed, no padding]
+| 16 | 1 | 4 | 8 | 16 | 1 | 1 | 16 ^footnote:packfull[`S_blocks` = `R`: fully packed, no padding]
 | 16 | 2 | 4 | 1 | 8  | 1 | 2 | 16
 | 16 | 2 | 4 | 8 | 8  | 2 | 2 | 16 ^footnote:packfull[]
 | 32 | 1 | 1 | 1 | 8  | 1 | 2 | 16
@@ -3280,8 +3280,8 @@ contents are ignored by the instruction.
 | 64 | 1 | 1 | 1 | 4  | 1 | 4 | 16
 |===
 
-Within each row stride, elements at positions _s_ ∈ [`S_blocks`, R) are padding
-and need not be initialized. When `S_blocks` = R, the layout is fully packed with
+Within each row stride, elements at positions _s_ ∈ [`S_blocks`, `R`) are padding
+and need not be initialized. When `S_blocks` = `R`, the layout is fully packed with
 no padding.
 
 ===== Block size selection
@@ -3306,7 +3306,7 @@ per row or column unchanged or doubles it. It does not change the physical
 within that fixed layout.
 
 For the E8M0 scale format defined by this version, whose scale-pair width
-_pw_ is 16 bits, the active scale pairs fit within each row stride exactly when
+`pw` is 16 bits, the active scale pairs fit within each row stride exactly when
 
     W × LMUL ≤ SEW
 
@@ -3315,10 +3315,10 @@ permitted by this block-size-16 capacity rule is the largest member of that
 set no greater than `SEW/W`. If the condition is violated when `bs=1` and
 `vm=0`, the instruction raises an illegal-instruction exception.
 
-.Maximum LMUL imposed by block size 16 for currently defined MX encodings
+.Maximum `LMUL` imposed by block size 16 for currently defined MX encodings
 [cols="3,2,1,1,1", options="header"]
 |===
-| Input → accumulator format | Instruction | W | SEW | Maximum LMUL
+| Input → accumulator format | Instruction | `W` | `SEW` | Maximum `LMUL`
 
 | OFP4 → OFP8
 | `vfwmmacc.vv`
@@ -3376,10 +3376,10 @@ specification: each block of 4-bit signed two's-complement elements shares a
 single E8M0 exponent-only scale factor, following the same block-scaling
 semantics as MXINT8 but with 4-bit elements.
 
-Microscaling requires SEW × KLEN ≥ _pw_ (the scale-pair width: 2 × _sw_) to
+Microscaling requires `SEW` × `KLEN` ≥ `pw` (the scale-pair width: 2 × `sw`) to
 ensure that the paired scale elements fit within `v0`.
-For E8M0 (_sw_ = 8, _pw_ = 16) this reduces to SEW × KLEN ≥ 16.
-Configurations where SEW × KLEN < _pw_ with `vm=0` raise an
+For E8M0 (`sw` = 8, `pw` = 16) this reduces to `SEW` × `KLEN` ≥ 16.
+Configurations where `SEW` × `KLEN` < `pw` with `vm=0` raise an
 illegal-instruction exception.
 
 Microscaling is particularly useful with narrow input formats (OFP4, OFP8),
@@ -3396,17 +3396,17 @@ The five principal strategies below are specific to the E8M0 layout defined
 by this version: each encoded scale is 8 bits, and each (`scale_A`,
 `scale_B`) pair occupies one 16-bit paired-scale element.
 
-The tile-strided physical E8M0 scale layout in `v0` occupies MLEN × R 16-bit
-elements (always VLEN ÷ 16 elements, exactly one vector register). Within
-each of the MLEN row strides of length R, positions _s_ with
+The tile-strided physical E8M0 scale layout in `v0` occupies `MLEN` × `R` 16-bit
+elements (always `VLEN` ÷ 16 elements, exactly one vector register). Within
+each of the `MLEN` row strides of length `R`, positions _s_ with
 `0 ≤ s < S_blocks` contain scale fields for defined blocks, and positions
-[`S_blocks`, R) are padding.
+[`S_blocks`, `R`) are padding.
 
-For an operation with `NLEN < MLEN`, all MLEN lower-field scale rows are available
+For an operation with `NLEN < MLEN`, all `MLEN` lower-field scale rows are available
 for `scale_A`, but only the upper-field `scale_B` entries in row strides
 `0` through `NLEN−1` are active. The `scale_B` entries in row strides `NLEN`
 through `MLEN−1` are padding and are ignored by the IME instruction. The
-construction sequences below materialize and transfer the fixed MLEN-row
+construction sequences below materialize and transfer the fixed `MLEN`-row
 physical layout. Any padding storage that they load must still be
 addressable, even though its values do not affect the result or `fflags`.
 
@@ -3430,7 +3430,7 @@ The following options are listed from simplest to most complex.
 *Option 1 — Pre-paired E8M0 tile-strided load via `vmtl.v` (single instruction):*
 
 When the application stores pre-paired E8M0 (`scale_A`, `scale_B`) 16-bit
-elements in a 2D scale matrix (MLEN rows, stride LD ≥ R between rows), a single
+elements in a 2D scale matrix (`MLEN` rows, stride `LD` ≥ `R` between rows), a single
 `vmtl.v` loads the current tile's scales directly into `v0`.
 
 This option assumes that the intended compute configuration uses `SEW=16`
@@ -3448,18 +3448,18 @@ of supported `KLEN` values does not depend on `LMUL`, the selected
     vmtl.v   v0, (a0), a3         # tile-load pre-paired scales
 ----
 
-With EEW = 16 and LMUL = 1, linesize = KLEN = R. Each `vmtl.v` line
-corresponds to one scale row, and LD allows rows to be non-contiguous in the
-outer scale matrix. When LD = R, this reduces to a unit-stride load.
+With `EEW` = 16 and `LMUL` = 1, `linesize` = `KLEN` = `R`. Each `vmtl.v` line
+corresponds to one scale row, and `LD` allows rows to be non-contiguous in the
+outer scale matrix. When `LD` = `R`, this reduces to a unit-stride load.
 
-For other intended compute `SEW` values, the relation R = KLEN does not
+For other intended compute `SEW` values, the relation `R` = `KLEN` does not
 hold; use Option 2 unless a separate geometry-specific tile-load sequence
 has been validated. Before the matrix instruction, restore the complete
 intended compute configuration as described above.
 
 *Option 2 — Pre-paired E8M0 flat load (`vle16.v`):*
 
-If the pre-paired E8M0 tile-strided data is already contiguous in memory (MLEN × R
+If the pre-paired E8M0 tile-strided data is already contiguous in memory (`MLEN` × `R`
 16-bit elements), a unit-stride load suffices:
 
 [source,asm]
@@ -3470,16 +3470,16 @@ If the pre-paired E8M0 tile-strided data is already contiguous in memory (MLEN �
     vle16.v  v0, (a0)
 ----
 
-This works for all `SEW` values because MLEN × R = VLEN / _pw_ for every
-configuration, where _pw_ is the scale-pair width.
+This works for all `SEW` values because `MLEN` × `R` = `VLEN` / `pw` for every
+configuration, where `pw` is the scale-pair width.
 
 *Options 3–5 — Constructing E8M0 pairs from separate `scale_A` / `scale_B` arrays:*
 
 The following sequences construct the E8M0 paired layout from separate
-`scale_A` and `scale_B` byte arrays, producing MLEN × `S_blocks` contiguous pairs.
-This produces the correct tile-strided layout when `S_blocks` = R (fully packed).
-When `S_blocks` < R, the output must be placed at stride R, e.g., by storing
-the MLEN × `S_blocks` pairs into a pre-zeroed MLEN × R buffer before loading with
+`scale_A` and `scale_B` byte arrays, producing `MLEN` × `S_blocks` contiguous pairs.
+This produces the correct tile-strided layout when `S_blocks` = `R` (fully packed).
+When `S_blocks` < `R`, the output must be placed at stride `R`, e.g., by storing
+the `MLEN` × `S_blocks` pairs into a pre-zeroed `MLEN` × `R` buffer before loading with
 Option 2.
 
 *Option 3 — E8M0 packing with Base V (widen + shift + OR):*
@@ -3522,7 +3522,7 @@ Option 2.
     vzip.vv  v0, v1, v2           # interleave bytes, EMUL = 2 × mf2 = m1
 ----
 
-The `vzip.vv` instruction interleaves at SEW=8: the byte sequence
+The `vzip.vv` instruction interleaves at `SEW`=8: the byte sequence
 `[A[0], B[0], A[1], B[1], ...]` reinterpreted as 16-bit little-endian
 elements yields `element[i] = B[i]<<8 | A[i]`, which is exactly the
 required paired layout.
@@ -3532,8 +3532,8 @@ required paired layout.
 |===
 | Option | Data instructions | `vsetvli` calls | Total
 
-| 1 (vmtl.v pre-paired)           | 1 | 1 | 2
-| 2 (vle16.v pre-paired)          | 1 | 1 | 2
+| 1 (`vmtl.v` pre-paired)           | 1 | 1 | 2
+| 2 (`vle16.v` pre-paired)          | 1 | 1 | 2
 | 3 (Base V)                      | 5 | 2 | 7
 | 4 (Zvbb)                        | 4 | 2 | 6
 | 5 (Zvzip)                       | 3 | 1 | 4
@@ -3541,8 +3541,8 @@ required paired layout.
 
 The counts above cover only the local scale-loading or scale-packing
 sequence. They exclude instructions needed to save, restore, or otherwise
-reestablish the surrounding compute configuration. When `S_blocks` < R,
-they also exclude the work needed to materialize the R-strided physical
+reestablish the surrounding compute configuration. When `S_blocks` < `R`,
+they also exclude the work needed to materialize the `R`-strided physical
 layout.
 
 *Target-specific optimization — separate strided E8M0 scale arrays via `vmtl.v` + `vzip.vv`:*
@@ -3552,16 +3552,16 @@ A target-specific implementation may load separate strided `scale_A` and
 This optimization is not generally portable across implementations and is
 not included in the comparison table above.
 
-For an intended `SEW=16` compute configuration, R equals the compute-time
+For an intended `SEW=16` compute configuration, `R` equals the compute-time
 selected `KLEN`. The temporary `SEW=8`, `LMUL=1` tile loads must therefore
 use an effective `KLEN` exactly equal to that compute-time value. The
 required value must be supported for the temporary (`VLEN`, `SEW=8`)
 configuration.
 
 A geometry-specialized sequence should encode the exact value in the
-nonzero instruction-KLEN field. In the template below, `KLEN_IMM` denotes
+nonzero instruction-`KLEN` field. In the template below, `KLEN_IMM` denotes
 one of `K1`, `K2`, `K4`, `K8`, `K16`, `K32`, or `K64`, and its value equals
-the compute-time selected `KLEN` and R. An instantiated sequence replaces
+the compute-time selected `KLEN` and `R`. An instantiated sequence replaces
 `KLEN_IMM` with the corresponding concrete assembler token; for example,
 compute-time `KLEN=4` uses `K4`.
 
@@ -3577,12 +3577,12 @@ compute-time `KLEN=4` uses `K4`.
     vzip.vv  v0, v1, v2              # pair into 16-bit layout
 ----
 
-The nonzero instruction-KLEN field is checked exactly and is not
+The nonzero instruction-`KLEN` field is checked exactly and is not
 WARL-canonicalized, as specified in
 <<integrated-matrix-tile-ls-legality>>. If the required value is unsupported
 for the temporary configuration, a tile load using that immediate raises an
 illegal-instruction exception, and software must use another
-scale-construction strategy. Omitting the instruction-KLEN field and
+scale-construction strategy. Omitting the instruction-`KLEN` field and
 relying on the dynamically selected `vtype.klen` value is insufficient
 unless software first establishes and verifies that value, because changing `SEW`
 may replace it and silently change the memory traversal performed by
@@ -3610,7 +3610,7 @@ The tile load and store instructions bridge the gap between this strided 2D memo
 
 ==== Memory layout
 
-Tile instructions interpret memory as a 2D array of SEW-bit elements.
+Tile instructions interpret memory as a 2D array of `SEW`-bit elements.
 `rs1` holds the base address of the tile; `rs2` holds the _leading dimension_ `LD`, i.e., the stride between the starts of consecutive segments, measured in elements.
 For a row-major matrix, `LD` equals the number of columns in the full matrix; for a column-major matrix, `LD` equals the number of rows.
 `LD` may be larger than the tile dimension, enabling access to a sub-tile of a larger matrix without copying.
@@ -3621,13 +3621,13 @@ The byte address of the element at offset `d` along the stride direction and off
 
 ==== Tile geometry for loads and stores
 
-The tile dimensions are fully determined by the current `vtype` settings (SEW, VL, LMUL, and KLEN), consistent with the operand geometry of the multiply-accumulate instructions.
+The tile dimensions are fully determined by the current `vtype` settings (`SEW`, `VL`, `LMUL`, and `KLEN`), consistent with the operand geometry of the multiply-accumulate instructions.
 The tile load and store instructions make use of the following parameters from the CSRs:
 
-* SEW — element width
-* VL — active vector length in `SEW`-bit storage elements; a partial final line is permitted
-* LMUL — vector length multiplier
-* KLEN — selected KLEN, read from `klen[2:0]` in `vtype`
+* `SEW` — element width
+* `VL` — active vector length in `SEW`-bit storage elements; a partial final line is permitted
+* `LMUL` — vector length multiplier
+* `KLEN` — selected `KLEN`, read from `klen[2:0]` in `vtype`
 
 Tile load/store instructions operate on `SEW`-bit _storage elements_.
 They do not interpret the logical element types packed within a storage
@@ -3665,33 +3665,33 @@ interpretation applies only to the storage elements, not to the individual
 packed logical elements.
 
 [#ime-load-store-geometry]
-.Loading a matrix tile from memory for LMUL=1. The matrix is laid out linearly in memory; the leading dimension `LD` specifies its row size in (a) or column size in (b). Element indices represent element offsets in memory. Blue arrows indicate the data ordering in memory and in the vector register group.
+.Loading a matrix tile from memory for `LMUL`=1. The matrix is laid out linearly in memory; the leading dimension `LD` specifies its row size in (a) or column size in (b). Element indices represent element offsets in memory. Blue arrows indicate the data ordering in memory and in the vector register group.
 image::png/ime-load-store-geometry.png[align="center"]
 
-If (rs2) = 0, the leading dimension LD defaults to the _natural dimension_
+If (`rs2`) = 0, the leading dimension `LD` defaults to the _natural dimension_
 of the transfer, which differs between the order-preserving and the
 transposing variants:
 
-* For the order-preserving load/store (`vmtl.v`, `vmts.v`), LD = KLEN × LMUL
+* For the order-preserving load/store (`vmtl.v`, `vmts.v`), `LD` = `KLEN` × `LMUL`
   — the in-memory layout, with elements contiguous to each other, matches
   the layout of the register group being loaded/stored.
 
-* For the transposing load/store (`vmttl.v`, `vmtts.v`), LD = VLEN ÷ (SEW × KLEN)
+* For the transposing load/store (`vmttl.v`, `vmtts.v`), `LD` = `VLEN` ÷ (`SEW` × `KLEN`)
   (= `MLEN`, the tile edge) — the leading dimension of a matrix tile that
   exactly fills one vector register group when transposed.
 
 (Each instruction restates its own default; the two values coincide only
-when VLEN ÷ SEW = KLEN² × LMUL.)
+when `VLEN` ÷ `SEW` = `KLEN`² × `LMUL`.)
 
 [NOTE]
 ====
-It is expected that implementations will optimize the case of `rs2 = x0` to load/store a vector register group with contiguous VL elements in memory.
+It is expected that implementations will optimize the case of `rs2 = x0` to load/store a vector register group with contiguous `VL` elements in memory.
 
 Efficient implementations of tile loads with `rs2 = x0` are essential to high-performance linear algebra kernels.
 ====
 
 For a tile load/store instruction, `effective_klen` denotes the decoded
-semantic KLEN value used by that instruction. If the instruction's KLEN
+semantic `KLEN` value used by that instruction. If the instruction's `KLEN`
 field is nonzero, its decoded value is used; otherwise, the value decoded
 from `vtype.klen[2:0]` is used. An instruction-immediate override does not
 modify `vtype.klen`.
@@ -3718,7 +3718,7 @@ also transferred, and its active elements may raise memory exceptions.
 A subsequent multiply-accumulate has a separate exact-column `VL`
 requirement (see <<integrated-matrix-active-tile-geometry>>); a legal
 partial-line transfer does not make a computation at the same non-divisible
-`VL` legal. When the transfer and computation use the same semantic KLEN,
+`VL` legal. When the transfer and computation use the same semantic `KLEN`,
 `LMUL`, and storage `SEW`, software may use `VL = D × NLEN` for both
 the B load and the computation, avoiding extra partial-row accesses.
 <<ime-load-store-vl>> illustrates aligned full and reduced lengths; a
@@ -3733,11 +3733,11 @@ image::png/ime-load-store-vl.png[width="100%"]
 All tile load/store instructions support two optional operands that follow `rs2` in the assembly syntax:
 
 * An _immediate klen_ `KLEN_IMM` (one of `K1`, `K2`, `K4`, `K8`, `K16`, `K32`, `K64`), which overrides `klen[2:0]` from `vtype` for the duration of that instruction.
-  When omitted, the dynamic KLEN from `vtype` is used.
+  When omitted, the dynamic `KLEN` from `vtype` is used.
 * A _mask_ specifier `v0.t`, which enables element-level masking using `v0` as the mask register.
   When omitted, all elements are unmasked.
 
-When both are present, the immediate KLEN precedes the mask: `vmtts.v v4,(a0),a1,K64,v0.t`.
+When both are present, the immediate `KLEN` precedes the mask: `vmtts.v v4,(a0),a1,K64,v0.t`.
 
 Tile load and store instructions follow the standard vector element-status semantics, except that a tile load always leaves inactive and tail destination elements undisturbed: the tail-agnostic (`vtype.vta`) and mask-agnostic (`vtype.vma`) fill policies do not apply to tile loads. This matches the operational pseudocode, which writes only active body elements, and the undisturbed-without-read tile philosophy described in <<integrated-matrix-c-tile-tail-policy>>.
 
@@ -3745,7 +3745,7 @@ Tile load and store instructions follow the standard vector element-status seman
   Active elements may raise memory exceptions.
 * _Inactive_ elements (body, mask disabled): loads never raise exceptions and leave the destination register undisturbed.
   Stores do not write to memory and do not raise exceptions.
-* _Tail_ elements (index ≥ VL): loads never raise exceptions and leave the destination register undisturbed.
+* _Tail_ elements (index ≥ `VL`): loads never raise exceptions and leave the destination register undisturbed.
   Stores do not write to memory and do not raise exceptions.
 * _Prestart_ elements (index < `vstart`): neither the destination register nor memory is updated; no exceptions are raised.
 
@@ -3754,20 +3754,20 @@ Tile load and store instructions follow the standard vector element-status seman
 
 The following rules apply to all tile load/store instructions:
 
-* `vtype.vlmul` shall encode an integer LMUL value in {1, 2, 4, 8}.
-  Fractional and reserved LMUL encodings raise an illegal-instruction
+* `vtype.vlmul` shall encode an integer `LMUL` value in {1, 2, 4, 8}.
+  Fractional and reserved `LMUL` encodings raise an illegal-instruction
   exception.
 
-* The effective KLEN is taken from the nonzero instruction KLEN field,
+* The effective `KLEN` is taken from the nonzero instruction `KLEN` field,
   when present. Otherwise, it is taken from `vtype.klen[2:0]`.
 
-* If both the instruction KLEN field and `vtype.klen[2:0]` are zero,
-  no effective KLEN is selected and the instruction raises an
+* If both the instruction `KLEN` field and `vtype.klen[2:0]` are zero,
+  no effective `KLEN` is selected and the instruction raises an
   illegal-instruction exception.
 
-* A nonzero instruction KLEN field requests its exact encoded KLEN.
+* A nonzero instruction `KLEN` field requests its exact encoded `KLEN`.
   The immediate value is not WARL-clamped and does not modify
-  `vtype.klen[2:0]`. If that exact KLEN is not supported for the
+  `vtype.klen[2:0]`. If that exact `KLEN` is not supported for the
   current (`VLEN`, `SEW`) configuration, the instruction raises
   an illegal-instruction exception.
 
@@ -3775,7 +3775,7 @@ The following rules apply to all tile load/store instructions:
   in the architectural range `0 ≤ VL ≤ VLMAX` are permitted; a remainder
   alone shall not cause an illegal-instruction exception.
 
-* The tile vector operand shall be aligned to its LMUL-sized register
+* The tile vector operand shall be aligned to its `LMUL`-sized register
   group, and the group shall not extend beyond `v31`.
 
 * For a masked tile load, the destination register group shall not
@@ -3809,13 +3809,13 @@ identifies the faulting element so that the instruction can be restarted.
 Loads a 2D matrix tile from memory into the vector register group starting at `vd`.
 `rs1` holds the matrix base address; `rs2` holds the leading dimension `LD` in elements.
 
-Let _linesize_ = KLEN × LMUL.
+Let `linesize` = `KLEN` × `LMUL`.
 For each element index `i` in the body `[vstart, VL)` where the mask is enabled:
 
     VD[i] = M[rs1 + (SEW ÷ 8) × ((i / linesize) × LD + (i % linesize))]
 
 This instruction is the correct choice when A is stored in row-major order or when B is
-stored in column-major order: in both cases the memory layout consists of _linesize_-element
+stored in column-major order: in both cases the memory layout consists of `linesize`-element
 contiguous segments with a stride of `LD` elements between them.
 
 ===== `vmts.v` — Order-Preserving Tile Store
@@ -3825,7 +3825,7 @@ contiguous segments with a stride of `LD` elements between them.
 Stores the 2D matrix tile held in the vector register group starting at `vs3` to memory.
 `rs1` holds the matrix base address; `rs2` holds the leading dimension `LD` in elements.
 
-Let _linesize_ = KLEN × LMUL.
+Let `linesize` = `KLEN` × `LMUL`.
 For each element index `i` in the body `[vstart, VL)` where the mask is enabled:
 
     M[rs1 + (SEW ÷ 8) × ((i / linesize) × LD + (i % linesize))] = VS[i]
@@ -3835,7 +3835,7 @@ For each element index `i` in the body `[vstart, VL)` where the mask is enabled:
 Order-preserving tile loads/stores with `LMUL > 1` offer optimization opportunities. Although `vmtl.v` and `vmts.v` are similar to vector constant-stride segment operations, their segment sizes can be larger. Matching the cache-line size to `KLEN × LMUL × SEW` enables full-cache-line transfers.
 ====
 [#ime-vmtls-lmul]
-.Order-preserving tile loads/stores with LMUL > 1 for row-major and column-major memory layouts.
+.Order-preserving tile loads/stores with `LMUL` > 1 for row-major and column-major memory layouts.
 image::png/ime-vmtls-lmul.png[align="center", width="90%"]
 
 [#zvvmttls,reftext=Transposing load/store instructions for matrix tiles]
@@ -3856,7 +3856,7 @@ multiple logical elements are packed within each storage element, it is
 not a transpose of the individual logical elements.
 
 [#ime-vmttl-fig]
-.Transposing load examples with LMUL = 1 (left) and LMUL = 2 (right). Indices label SEW-bit elements in the row-major matrix in memory. Light-blue arrows indicate the memory/vector-register access order.
+.Transposing load examples with `LMUL` = 1 (left) and `LMUL` = 2 (right). Indices label `SEW`-bit elements in the row-major matrix in memory. Light-blue arrows indicate the memory/vector-register access order.
 image::png/ime-vmttl-lmul.png[width=100%, align=center, alt="Depiction of transposing load with vmttl.v for LMUL=1 and LMUL=2."]
 
 ==== Instructions
@@ -3864,11 +3864,11 @@ image::png/ime-vmttl-lmul.png[width=100%, align=center, alt="Depiction of transp
 All tile load/store instructions support two optional operands that follow `rs2` in the assembly syntax:
 
 * An _immediate klen_ `KLEN_IMM` (one of `K1`, `K2`, `K4`, `K8`, `K16`, `K32`, `K64`), which overrides `klen[2:0]` from `vtype` for the duration of that instruction.
-  When omitted, the dynamic KLEN from `vtype` is used.
+  When omitted, the dynamic `KLEN` from `vtype` is used.
 * A _mask_ specifier `v0.t`, which enables element-level masking using `v0` as the mask register.
   When omitted, all elements are unmasked.
 
-When both are present, the immediate KLEN precedes the mask: `vmtts.v v4,(a0),a1,K64,v0.t`.
+When both are present, the immediate `KLEN` precedes the mask: `vmtts.v v4,(a0),a1,K64,v0.t`.
 
 Tile load and store instructions follow the standard vector element-status semantics, except that a tile load always leaves inactive and tail destination elements undisturbed: the tail-agnostic (`vtype.vta`) and mask-agnostic (`vtype.vma`) fill policies do not apply to tile loads. This matches the operational pseudocode, which writes only active body elements, and the undisturbed-without-read tile philosophy described in <<integrated-matrix-c-tile-tail-policy>>.
 
@@ -3876,7 +3876,7 @@ Tile load and store instructions follow the standard vector element-status seman
   Active elements may raise memory exceptions.
 * _Inactive_ elements (body, mask disabled): loads never raise exceptions and leave the destination register undisturbed.
   Stores do not write to memory and do not raise exceptions.
-* _Tail_ elements (index ≥ VL): loads never raise exceptions and leave the destination register undisturbed.
+* _Tail_ elements (index ≥ `VL`): loads never raise exceptions and leave the destination register undisturbed.
   Stores do not write to memory and do not raise exceptions.
 * _Prestart_ elements (index < `vstart`): neither the destination register nor memory is updated; no exceptions are raised.
 
@@ -3906,7 +3906,7 @@ transpose the packed logical elements within it.
 `rs1` holds the matrix base address; `rs2` holds the leading dimension
 `LD`, measured in `SEW`-bit storage elements.
 
-Let _linesize_ = KLEN × LMUL.
+Let `linesize` = `KLEN` × `LMUL`.
 For each element index `i` in the body `[vstart, VL)` where the mask is enabled:
 
     VD[i] = M[rs1 + (SEW ÷ 8) × ((i % linesize) × LD + (i / linesize))]
@@ -3925,7 +3925,7 @@ contained within an `SEW`-bit storage element.
 `rs1` holds the matrix base address; `rs2` holds the leading dimension
 `LD`, measured in `SEW`-bit storage elements.
 
-Let _linesize_ = KLEN × LMUL.
+Let `linesize` = `KLEN` × `LMUL`.
 For each element index `i` in the body `[vstart, VL)` where the mask is enabled:
 
     M[rs1 + (SEW ÷ 8) × ((i % linesize) × LD + (i / linesize))] = VS[i]
@@ -4283,7 +4283,7 @@ For clarity, this example covers configurations with
 `EMUL_C` ∈ {`1`, `2`, `4`, `8`}. The legal `EMUL_C = 16` case uses an
 `m16` accumulator and requires the separate two-half C load/store sequence
 described in <<integrated-matrix-m16-c-load-store>>.
-The configuration uses SEW=32, LMUL=1, and `KLEN`=4, giving K_eff = 4 and
+The configuration uses `SEW`=32, `LMUL`=1, and `KLEN`=4, giving `K_eff` = 4 and
 `MLEN = VLEN/128`. In the pseudocode, `mlen`, `nlen`, and `nlen_max`
 hold `MLEN`, `NLEN`, and `NLEN_MAX`; `M`, `N`, and `K` remain the
 application-matrix dimensions.
@@ -4394,7 +4394,7 @@ for (j = 0; j < N; j += nlen_max) {
 
 Key observations:
 
-* The A tile must be loaded with `VL = MLEN × KLEN × LMUL` (the maximum VL
+* The A tile must be loaded with `VL = MLEN × KLEN × LMUL` (the maximum `VL`
   for the chosen A/B `LMUL`) because each nonempty `vfmmacc.vv` computation
   uses all `MLEN` rows of A regardless of its active column count.
   A separate vector-configuration step is therefore required before each
@@ -4428,7 +4428,7 @@ Key observations:
   and `altfmt_B` in `vtype` to select the desired operand signedness.
   The load instructions are unchanged.
 
-* For widening variants (W=2, W=4, or W=8), use `vfwmmacc.vv`,
+* For widening variants (`W`=2, `W`=4, or `W`=8), use `vfwmmacc.vv`,
   `vfqmmacc.vv`, or `vf8wmmacc.vv` (FP), or `vwmmacc.vv`, `vqmmacc.vv`,
   or `v8wmmacc.vv` (integer).
   The narrower A and B element widths are encoded in the multiply-accumulate
@@ -4534,7 +4534,7 @@ where each bracketed component is omitted when not applicable.
 
 The optional `_as_e{S}` qualifier is defined in
 <<integrated-matrix-storage-width-load-store-intrinsics>>. The
-`_K{N}` immediate-KLEN qualifier precedes `_m`, and `_m` always
+`_K{N}` immediate-`KLEN` qualifier precedes `_m`, and `_m` always
 appears last.
 
 [#integrated-matrix-intrinsic-compute-geometry]
@@ -4562,7 +4562,7 @@ a floating-point-input intrinsic with binary32 or binary64 inputs requires
 unrelated preceding operation. The accumulator format must likewise use
 its defined `altfmt` encoding. Callers do not have to establish or preserve
 these format fields before a typed computational intrinsic. A
-SEW-qualified KLEN selector returns a geometry choice; it is not a promise
+`SEW`-qualified `KLEN` selector returns a geometry choice; it is not a promise
 that any input-format or accumulator-format state persists for later calls.
 
 This rule applies to long-form and overloaded computational intrinsics,
@@ -4571,7 +4571,7 @@ continue to specify the input `LMUL`; they do not change the `KLEN`
 required by the accumulator type. The same intrinsic type combination may
 require different `KLEN` values on implementations with different `VLEN`.
 
-Software may use the SEW-qualified selectors in
+Software may use the `SEW`-qualified selectors in
 <<integrated-matrix-sew-lambda-selection>> to choose a supported typed
 specialization. A selector call is not required before every computational
 intrinsic, nor does this rule require a support-probing sequence before every
@@ -4597,7 +4597,7 @@ intrinsics, which continue to permit partial final transfer lines.
 
 This inference is specific to computational intrinsics. The register-group
 multiplier in a tile load/store intrinsic describes its `LMUL`, not an
-accumulator `EMUL_C`; the tile load/store KLEN-selection rules remain
+accumulator `EMUL_C`; the tile load/store `KLEN`-selection rules remain
 separate and are not changed by this paragraph.
 
 [#integrated-matrix-ime-m16-types]
@@ -4832,7 +4832,7 @@ no input-type suffix, and no `_su` / `_us` sign suffix is needed in user code.
 
 The types of the arguments fully determine every variant:
 
-* `vd` type → accumulator SEW and EMUL_C.
+* `vd` type → accumulator `SEW` and `EMUL_C`.
 
 An overloaded multiply-accumulate intrinsic may use an IME `m16`
 accumulator type for `vd` when the selected tile geometry gives
@@ -4840,7 +4840,7 @@ accumulator type for `vd` when the selected tile geometry gives
 determine the A and B input `LMUL`, and therefore use only
 `m1`, `m2`, `m4`, or `m8`.
 
-* `vs1` / `vs2` types → input EEW and LMUL; for integer operations, signed
+* `vs1` / `vs2` types → input `EEW` and `LMUL`; for integer operations, signed
   vs. unsigned; for floating-point operations, the FP format (e.g., FP16
   vs. BF16 for `altfmt`).
 
@@ -4882,7 +4882,7 @@ size_t __riscv_ime_vlen   (void);   /* VLEN in bits */
 size_t __riscv_ime_klen (void);   /* current selected KLEN */
 --
 
-`__riscv_ime_vlen()` returns the architectural VLEN (in bits). When VLEN is
+`__riscv_ime_vlen()` returns the architectural `VLEN` (in bits). When `VLEN` is
 known to the compiler — for example via `-mrvv-vector-bits=zvl` on GCC or
 Clang — the call folds to a load-immediate; otherwise the compiler emits
 `csrr vlenb` followed by a left-shift by 3.
@@ -4910,14 +4910,14 @@ valid current value or selects a supported nonzero value. Outside that
 domain, it returns zero. The operation does not repair `vtype.vill` = 1;
 software must first establish a valid `vtype`.
 
-Because an implementation may support multiple KLEN values for the
+Because an implementation may support multiple `KLEN` values for the
 same `VLEN` and `SEW`, the result cannot in general be derived from
 `VLEN` alone. A compiler may fold the query to a constant only when it
 can prove the current value of `vtype.klen`.
 
 Otherwise, the compiler shall emit a read of `vtype` or an equivalent
 implementation-defined sequence that returns the current selected
-KLEN.
+`KLEN`.
 
 Software that needs to enumerate all supported `KLEN` values may call
 `+__riscv_vsetklen+` with each valid nonzero candidate in
@@ -4925,7 +4925,7 @@ Software that needs to enumerate all supported `KLEN` values may call
 Because those requests may change the selected `KLEN`, software should
 restore its desired value after enumeration.
 
-===== Establishing KLEN from C: `+__riscv_vsetklen+`
+===== Establishing `KLEN` from C: `+__riscv_vsetklen+`
 
 [source,c]
 ----
@@ -4961,52 +4961,52 @@ If the requested value is supported for the current (`VLEN`, `SEW`)
 configuration, that value is established.
 
 If it is not supported, the implementation establishes the largest
-supported nonzero KLEN value that is less than or equal to the request.
+supported nonzero `KLEN` value that is less than or equal to the request.
 
 If no supported value is less than or equal to the request, the
-implementation establishes the smallest supported nonzero KLEN value.
+implementation establishes the smallest supported nonzero `KLEN` value.
 
 For a configuration in the IME-legal domain the supported set is
 nonempty, so the established value is a supported nonzero value. For a
-configuration outside that domain no nonzero KLEN is permissible and
+configuration outside that domain no nonzero `KLEN` is permissible and
 the established (and returned) value is zero.
 
 If `requested_klen` is zero, the intrinsic performs the architectural
 preserve-or-initialize write:
 
-* If the currently selected nonzero KLEN value is valid for the current
+* If the currently selected nonzero `KLEN` value is valid for the current
   (`VLEN`, `SEW`) configuration, it is retained.
 
 * Otherwise, if the current (`VLEN`, `SEW`) configuration is in the
   IME-legal domain, the implementation selects the largest supported
-  nonzero KLEN value for that configuration.
+  nonzero `KLEN` value for that configuration.
 
 * Otherwise, the current configuration is outside the IME-legal domain;
-  no nonzero KLEN is selected and the returned value is zero.
+  no nonzero `KLEN` is selected and the returned value is zero.
 
 The intrinsic returns the selected value after processing the request.
 
 `+__riscv_vsetklen(0)+` is therefore not a pure read operation. Software
-that only needs to inspect the selected KLEN without modifying
+that only needs to inspect the selected `KLEN` without modifying
 architectural state should use `+__riscv_ime_klen()+`.
 
-The set of supported KLEN values is a function of (`VLEN`, `SEW`) and
+The set of supported `KLEN` values is a function of (`VLEN`, `SEW`) and
 is nonempty within the IME-legal domain.
 A change to `SEW` may cause
-KLEN to be retained or replaced by another supported nonzero value. A
-change to `LMUL` alone shall not change KLEN.
+`KLEN` to be retained or replaced by another supported nonzero value. A
+change to `LMUL` alone shall not change `KLEN`.
 
-Portable code that depends on a specific KLEN value should re-establish
-or re-read KLEN after any lower-sector `vsetvli` or `vsetivli` that may
-change `SEW`, after any upper-sector `vsetvli` whose KLEN request is
+Portable code that depends on a specific `KLEN` value should re-establish
+or re-read `KLEN` after any lower-sector `vsetvli` or `vsetivli` that may
+change `SEW`, after any upper-sector `vsetvli` whose `KLEN` request is
 not known to establish the desired value, and after any `vsetvl` whose
-`rs2` value is not known to request the desired KLEN.
+`rs2` value is not known to request the desired `KLEN`.
 
 [NOTE]
 ====
 *Compiler-modeling guidance (non-normative).*
 
-A compiler should model the KLEN query and write intrinsics as follows:
+A compiler should model the `KLEN` query and write intrinsics as follows:
 
 [cols="3,2,2,4", options="header"]
 |===
@@ -5015,7 +5015,7 @@ A compiler should model the KLEN query and write intrinsics as follows:
 | `+__riscv_ime_klen()+`
 | none
 | `vtype.klen`
-| Pure read of the currently selected KLEN. The compiler may move or
+| Pure read of the currently selected `KLEN`. The compiler may move or
   combine such reads subject to ordinary read-dependence rules.
 
 | `+__riscv_vsetklen(0)+`
@@ -5036,7 +5036,7 @@ A compiler should model the KLEN query and write intrinsics as follows:
 | `klen`, `SEW`
 | The caller shall supply a value in the intrinsic domain. The compiler
   cannot in general determine whether a valid runtime argument is zero.
-  Conservative ordering should treat the operation as a KLEN definition.
+  Conservative ordering should treat the operation as a `KLEN` definition.
   A runtime value outside the intrinsic domain has undefined behavior.
 |===
 
@@ -5047,7 +5047,7 @@ operation that changes only `LMUL` does not define or modify `klen`.
 
 An upper-sector `vsetvli` should be modeled as a DEF of `klen`,
 `bs`, `altfmt_A`, and `altfmt_B`, and a USE of the current `SEW`.
-A zero KLEN request also uses the old KLEN value. Consequently, a KLEN
+A zero `KLEN` request also uses the old `KLEN` value. Consequently, a `KLEN`
 query cannot be moved across an upper-sector write unless the compiler
 proves that the selected value is unchanged. Both sectors retain the
 ordinary configuration-instruction effects on `vl` and `vstart`.
@@ -5060,18 +5060,18 @@ of `bs`,
 `altfmt_A`, and `altfmt_B` to include them unchanged in the immediate.
 Otherwise, a full-`vtype` read-modify-write sequence using `vsetvl`
 remains available. The `vsetvli` destination contains the resulting
-`vl`; the intrinsic's selected-KLEN return value still requires a
+`vl`; the intrinsic's selected-`KLEN` return value still requires a
 readback or a value proven from the configuration rules.
 
 The `vsetvl` instruction is a full `vtype` write and should be modeled as
-a hard DEF of all `vtype` fields. If the KLEN bits supplied in `rs2`
-may be zero, the operation also uses the old KLEN value because a zero
+a hard DEF of all `vtype` fields. If the `KLEN` bits supplied in `rs2`
+may be zero, the operation also uses the old `KLEN` value because a zero
 request can preserve the old value.
 
-Repeated KLEN operations may be eliminated when their dataflow permits.
+Repeated `KLEN` operations may be eliminated when their dataflow permits.
 For example, a second `+__riscv_vsetklen(0)+` is redundant when it
 immediately follows another `+__riscv_vsetklen(0)+` and no intervening
-operation can affect `SEW` or KLEN.
+operation can affect `SEW` or `KLEN`.
 
 Typical usage is:
 
@@ -5092,7 +5092,7 @@ __riscv_vsetklen(saved);
 ====
 
 [#integrated-matrix-sew-lambda-selection]
-===== Selecting KLEN for an explicit SEW
+===== Selecting `KLEN` for an explicit `SEW`
 
 The following non-instruction intrinsics select a supported geometry for
 software dispatch without depending on the incoming vector configuration:
@@ -5129,7 +5129,7 @@ as follows:
   request; if no such member exists, return the smallest member of `P_S`.
 
 Thus, zero requests have a _largest-supported-value_ meaning for these
-SEW-qualified forms, not the preserve-or-initialize meaning of
+`SEW`-qualified forms, not the preserve-or-initialize meaning of
 `+__riscv_vsetklen(0)+`. The nonzero-request algorithm is the same selection
 algorithm as the architectural WARL rule, but evaluated for the explicit
 `SEW` rather than an ambient `vtype` setting. A returned zero denotes the
@@ -5158,8 +5158,8 @@ hardware field, because that could retain a smaller supported value.
 
 The unsuffixed `+__riscv_vsetklen+` and `+__riscv_ime_klen+` retain their
 existing current-state-dependent contracts. They are not aliases of the
-SEW-qualified selectors. Software shall not infer their input state or
-query results from a preceding SEW-qualified selector call. In particular,
+`SEW`-qualified selectors. Software shall not infer their input state or
+query results from a preceding `SEW`-qualified selector call. In particular,
 a preceding ordinary RVV `vsetvl` or `vsetvlmax` intrinsic is not a promise
 that the physical `SEW` equals the width in its name.
 
@@ -5167,10 +5167,10 @@ that the physical `SEW` equals the width in its name.
 ====
 *Compiler-modeling guidance (non-normative).*
 
-Model a SEW-qualified selector as producing a scalar result from its
-argument, explicit SEW, execution-time VLEN, and implementation-supported
+Model a `SEW`-qualified selector as producing a scalar result from its
+argument, explicit `SEW`, execution-time `VLEN`, and implementation-supported
 set. It has no incoming dependence on a programmer-maintained selected
-KLEN and does not define a persistent KLEN mode for later computational
+`KLEN` and does not define a persistent `KLEN` mode for later computational
 intrinsics. When target information proves the answer, the compiler may
 fold the result; otherwise, it must obtain the execution-time answer.
 Repeated calls may be combined when their relevant implementation
@@ -5179,7 +5179,7 @@ emit a probing sequence. Any configuration changes used for probing are
 handled internally by the backend, consistently with surrounding operations.
 
 For a multiply-accumulate intrinsic, record the geometry requirement implied
-by the accumulator SEW, `EMUL_C`, and execution-time VLEN, along with the
+by the accumulator `SEW`, `EMUL_C`, and execution-time `VLEN`, along with the
 input `LMUL`, formats, vector length, and any microscaling qualifiers. The
 backend establishes that operation's required configuration independently
 of earlier selector calls. Ordinary value, memory, and floating-point
@@ -5204,28 +5204,28 @@ an explicit `_as_e{S}` qualifier, as described below. These properties do
 not determine a unique `KLEN` for a generic tile transfer.
 
 [#integrated-matrix-runtime-lambda-load-store,reftext="Runtime KLEN for tile load/store intrinsics"]
-*Runtime KLEN for tile load/store intrinsics*
+*Runtime `KLEN` for tile load/store intrinsics*
 
 The `klen` argument specifies the exact semantic `KLEN` for that call,
 not a raw three-bit field encoding or a preferred geometry. Its domain is
 {`1`, `2`, `4`, `8`, `16`, `32`, `64`}. Zero is not permitted: it does not
 mean preserve a previous selection, initialize a selection, or select the
 largest supported value. This differs from the zero-request conventions of
-the KLEN-selection intrinsics.
+the `KLEN`-selection intrinsics.
 
 The argument may be a compile-time constant or a runtime scalar value.
 The program shall supply an in-domain value that is architecturally
 permissible and implementation-supported for the execution-time (`VLEN`,
 storage `SEW`) configuration. All other legality requirements in
 <<integrated-matrix-tile-ls-legality>> also apply. There is no vector-length
-divisibility precondition: both runtime-KLEN and `_K{N}` forms retain the
+divisibility precondition: both runtime-`KLEN` and `_K{N}` forms retain the
 exact `VL`-defined transfer body, including any partial final line, subject
 to masking and the existing element-status rules.
 For an `_as_e{S}` form, support and legality are evaluated with `SEW=S`,
 not with the narrower logical element width.
 
 These are caller preconditions, as is the supported-geometry requirement
-for computational intrinsics. The runtime-KLEN forms are not support
+for computational intrinsics. The runtime-`KLEN` forms are not support
 queries and do not define a clamping, fallback, or checked-error interface.
 A compiler shall diagnose an out-of-domain argument when its value is known
 at compile time and may diagnose a geometry proved unsupported for the
@@ -5246,7 +5246,7 @@ convention is evaluated using this same exact value; it does not infer
 `klen`. Masking, storage-element units, and the distinction between
 order-preserving and transposing transfers remain unchanged.
 
-The explicit argument is required by every runtime-KLEN tile load/store
+The explicit argument is required by every runtime-`KLEN` tile load/store
 form, including masked forms, storage-width-qualified forms, and applicable
 overloaded short forms. It remains immediately before `vl`; a mask remains
 the first argument, and a store's source vector precedes `klen`. No
@@ -5254,7 +5254,7 @@ implicit-state overload omitting `klen` is defined for these runtime forms.
 Overload resolution does not derive `klen` from the vector type or from a
 subsequent use of the loaded value.
 
-A SEW-qualified selector may supply the scalar value, but its returned
+A `SEW`-qualified selector may supply the scalar value, but its returned
 value must be passed explicitly to the transfer. Software whose memory
 layout requires an exact requested geometry must verify that the selector
 returned that value before using the existing data. No selector call is
@@ -5272,17 +5272,17 @@ the transferred elements. Record it together with the base pointer, `ld`,
 storage `SEW`, `LMUL`, vector length, optional mask, and store data.
 It is not merely a configuration hint.
 
-The backend may use a nonzero instruction-KLEN immediate when the value
+The backend may use a nonzero instruction-`KLEN` immediate when the value
 is known, or establish the exact value in `vtype.klen` at the required
-storage `SEW` before issuing a dynamic-KLEN instruction. It may reuse a
+storage `SEW` before issuing a dynamic-`KLEN` instruction. It may reuse a
 suitable configuration when doing so preserves the operation's semantics.
-No incoming programmer-maintained KLEN state is required. The compiler
+No incoming programmer-maintained `KLEN` state is required. The compiler
 need not emit a support probe before every operation when the program
 satisfies the stated preconditions. These lowering choices add no ISA
 operand and do not alter architectural WARL or exception behavior.
 ====
 
-The following declarations show representative runtime-KLEN `m1`
+The following declarations show representative runtime-`KLEN` `m1`
 prototypes; replace `m1` with `m2`, `m4`, or `m8` as needed, and `i` with
 `u` for unsigned integer variants where such variants are defined.
 
@@ -5539,7 +5539,7 @@ transpose applies to `S`-bit storage elements rather than to logical narrow
 elements.
 
 [#integrated-matrix-immediate-lambda-mask-qualifiers,reftext="Immediate-KLEN and mask qualifiers"]
-*Immediate-KLEN and mask qualifiers*
+*Immediate-`KLEN` and mask qualifiers*
 
 When an immediate `KLEN` override is required, an `_K{N}` variant
 encodes the requested value, where `N` ∈ {`1`, `2`, `4`, `8`, `16`, `32`,
@@ -5619,7 +5619,7 @@ void __riscv_vmtts_v_i32m1_m (vbool32_t mask, int32_t *base, size_t ld, vint32m1
     size_t klen, size_t vl);
 --
 
-The `_K{N}` (immediate-KLEN) and `_m` (masked) qualifiers are orthogonal
+The `_K{N}` (immediate-`KLEN`) and `_m` (masked) qualifiers are orthogonal
 and may be combined. `_K{N}` precedes `_m` per the canonical suffix order:
 
 [source,c]
@@ -5673,16 +5673,16 @@ c = __riscv_vfwmmacc_vv_f32m16_f16m1(c, a, b, vl_in_e32);
 
 ===== Integer matrix multiply-accumulate (Zvvmm)
 
-The accumulator register group C uses EMUL_C = VLEN ÷ (SEW × KLEN²) registers.
-EMUL_C is determined by the implementation's VLEN and is independent of LMUL.
+The accumulator register group C uses `EMUL_C` = `VLEN` ÷ (`SEW` × `KLEN`²) registers.
+`EMUL_C` is determined by the implementation's `VLEN` and is independent of `LMUL`.
 The type-suffix in the intrinsic name always encodes the accumulator C type
-(including its EMUL_C); A and B use `vs1` and `vs2` argument types that reflect
-LMUL directly.
-The tables below list representative prototypes for VLEN=256 and KLEN=2 (giving
-EMUL_C = VLEN ÷ (SEW × 4)); all valid (EMUL_C, LMUL) combinations are available with
+(including its `EMUL_C`); A and B use `vs1` and `vs2` argument types that reflect
+`LMUL` directly.
+The tables below list representative prototypes for `VLEN`=256 and `KLEN`=2 (giving
+`EMUL_C` = `VLEN` ÷ (`SEW` × 4)); all valid (`EMUL_C`, `LMUL`) combinations are available with
 the appropriate `_lm{N}` qualifier.
 
-For `vmmacc.vv` (no widening, W=1), accumulator and both input tiles use SEW:
+For `vmmacc.vv` (no widening, `W`=1), accumulator and both input tiles use `SEW`:
 
 [source,c]
 --
@@ -5699,8 +5699,8 @@ vint64m1_t __riscv_vmmacc_vv_i64m1   (vint64m1_t vd, vint64m1_t vs1, vint64m1_t 
 /* Unsigned variants: __riscv_vmmacc_vv_u{sew}m{EMUL_C}[_lm{N}], accepting vuint types. */
 --
 
-For `vwmmacc.vv` (W=2), A and B use SEW/2 elements; the accumulator uses SEW.
-The type-suffix on `vd` determines the accumulator (C) SEW and EMUL_C:
+For `vwmmacc.vv` (`W`=2), A and B use `SEW`/2 elements; the accumulator uses `SEW`.
+The type-suffix on `vd` determines the accumulator (C) `SEW` and `EMUL_C`:
 
 [source,c]
 --
@@ -5712,7 +5712,7 @@ vint32m2_t __riscv_vwmmacc_vv_i32m2   (vint32m2_t vd, vint16m1_t vs1, vint16m1_t
 vint64m1_t __riscv_vwmmacc_vv_i64m1   (vint64m1_t vd, vint32m1_t vs1, vint32m1_t vs2, size_t vl);
 --
 
-For `vqmmacc.vv` (W=4), A and B use SEW/4 elements:
+For `vqmmacc.vv` (`W`=4), A and B use `SEW`/4 elements:
 
 [source,c]
 --
@@ -5726,7 +5726,7 @@ The `vint4m{N}_t` and `vuint4m{N}_t` vector types are implementation-defined
 extensions for 4-bit integer elements, analogous to the OFP4 vector types
 for 4-bit floating-point.
 
-For `vwmmacc.vv` (W=2) with SEW=8, the inputs are 4-bit integers (Zvvi4i8mm):
+For `vwmmacc.vv` (`W`=2) with `SEW`=8, the inputs are 4-bit integers (Zvvi4i8mm):
 
 [source,c]
 --
@@ -5735,7 +5735,7 @@ vint8m8_t  __riscv_vwmmacc_vv_i8m8_i4m1 (vint8m8_t  vd,
                                            vint4m1_t vs1, vint4m1_t vs2, size_t vl);
 --
 
-For `vqmmacc.vv` (W=4) with SEW=16, the inputs are 4-bit integers (Zvvi4i16mm):
+For `vqmmacc.vv` (`W`=4) with `SEW`=16, the inputs are 4-bit integers (Zvvi4i16mm):
 
 [source,c]
 --
@@ -5744,7 +5744,7 @@ vint16m4_t __riscv_vqmmacc_vv_i16m4_i4m1(vint16m4_t vd,
                                             vint4m1_t vs1, vint4m1_t vs2, size_t vl);
 --
 
-The following extensions require an effective widening ratio of 8 (W=8)
+The following extensions require an effective widening ratio of 8 (`W`=8)
 and are served by the `v8wmmacc.vv` (integer) and `vf8wmmacc.vv`
 (floating-point) instructions:
 
@@ -5770,7 +5770,7 @@ vint32m2_t __riscv_vwmmacc_vv_i32m2_us(vint32m2_t vd, vuint16m1_t vs1,
                                         vint16m1_t  vs2, size_t vl);
 --
 
-The `_su` / `_us` mixed-sign suffix and the `_lm{N}` LMUL suffix combine
+The `_su` / `_us` mixed-sign suffix and the `_lm{N}` `LMUL` suffix combine
 in the canonical order `_su|_us` followed by `_lm{N}`:
 
 [source,c]
@@ -5808,7 +5808,7 @@ analogous to `vbfloat16mX_t` for BFloat16.
 The corresponding scalar types (`_Float8E4M3`, `_Float8E5M2`, `_Float4E2M1`)
 are not part of ISO C; once standardized, headers will alias them to the ISO names.
 
-For `vfmmacc.vv` (no widening, W=1), accumulator and input tiles share SEW:
+For `vfmmacc.vv` (no widening, `W`=1), accumulator and input tiles share `SEW`:
 
 [source,c]
 --
@@ -5832,7 +5832,7 @@ vfloat64m1_t __riscv_vfmmacc_vv_f64m1(vfloat64m1_t vd,
                                        vfloat64m1_t vs1, vfloat64m1_t vs2, size_t vl);
 --
 
-For `vfwmmacc.vv` (W=2), A/B use SEW/2:
+For `vfwmmacc.vv` (`W`=2), A/B use `SEW`/2:
 
 [source,c]
 --
@@ -5853,7 +5853,7 @@ vfloat64m1_t __riscv_vfwmmacc_vv_f64m1(vfloat64m1_t vd,
                                         vfloat32m1_t vs1, vfloat32m1_t vs2, size_t vl);
 --
 
-For `vfqmmacc.vv` (W=4), A/B use SEW/4:
+For `vfqmmacc.vv` (`W`=4), A/B use `SEW`/4:
 
 [source,c]
 --
@@ -5876,7 +5876,7 @@ vfloat64m1_t __riscv_vfqmmacc_vv_f64m1(vfloat64m1_t vd,
 
 The `altfmt_A` and `altfmt_B` fields in `vtype` select the floating-point
 format of the A and B input tiles.
-When a specific alternative format is required, the vs1/vs2 input element-type
+When a specific alternative format is required, the `vs1`/`vs2` input element-type
 name is appended to the intrinsic name in place of the default input type;
 no separate `_alt` suffix is used.
 The following examples show `altfmt_A=altfmt_B=1` variants for selected combinations:
@@ -5925,7 +5925,7 @@ vbfloat16m4_t __riscv_vfwmmacc_vv(vbfloat16m4_t vd,
 The three-token long-form name encodes the accumulator type first (as
 the canonical type-suffix), followed by the A and B input-type suffixes
 in order. When the accumulator is the default for the given instruction
-and SEW (e.g., FP16 for `vfwmmacc.vv` with 8-bit inputs), the two-token
+and `SEW` (e.g., FP16 for `vfwmmacc.vv` with 8-bit inputs), the two-token
 form is used; the three-token form arises only when the accumulator type
 itself is a non-default selection (e.g., BF16 from `vfwmmacc.vv`).
 
@@ -6010,7 +6010,7 @@ The scale format is implied by the input data type per the encoding maps in
 <<integrated-matrix-microscaling>>; software does not select the scale
 format separately.
 
-===== VLEN-portable code
+===== `VLEN`-portable code
 
 Because `EMUL_C = VLEN / (SEW × KLEN²)`, the accumulator register-group
 multiplier varies across implementations with different `VLEN` and `KLEN`
@@ -6035,12 +6035,12 @@ favors compiler intrinsics.
 The recommended approach for writing portable code with IME intrinsics is to
 package multiple code paths in the same executable, each optimized for a
 specific `EMUL_C` value.
-The appropriate code path may be selected at run time using a SEW-qualified
-KLEN selector and the computed value of
+The appropriate code path may be selected at run time using a `SEW`-qualified
+`KLEN` selector and the computed value of
 `EMUL_C = VLEN / (SEW × KLEN²)`. The selector supplies a scalar value for
 dispatch, not a persistent hardware mode. Each computational intrinsic
 executes with the geometry implied by its types and the execution-time
-VLEN. See <<microdgemm-intrinsics-example>> for a complete five-way example.
+`VLEN`. See <<microdgemm-intrinsics-example>> for a complete five-way example.
 
 ==== Encoding-map legality overview
 
@@ -6869,13 +6869,13 @@ function int_scaled_gemm(g : gemm_geom,
 
 <<<
 [#insns-v8wmmacc_vv,reftext="Integer 8× Widening Matrix Multiply-Accumulate"]
-==== v8wmmacc.vv
+==== `v8wmmacc.vv`
 
 Synopsis::
 Integer 8× Widening Matrix Multiply-Accumulate
 
 Mnemonic::
-v8wmmacc.vv _vd_, _vs1_, _vs2_
+`v8wmmacc.vv` `vd`, `vs1`, `vs2`
 
 Encoding::
 [wavedrom, , svg]
@@ -6892,21 +6892,21 @@ Encoding::
 ....
 
 Description::
-Interpreting _vs1_ as A~tile~ and _vs2_ as
+Interpreting `vs1` as A~tile~ and `vs2` as
 B~tile~^T^, the instruction computes
 
 T = A~tile~ × B~tile~^T^
 
-and accumulates T into _vd_:
+and accumulates T into `vd`:
 C ← C + T,
 with a widening factor of 8 applied to the K dimension.
 +
-_vs1_ is interpreted as the MLEN × K~eff~ tile A~tile~ in row-major register layout, and _vs2_ is interpreted as the K~eff~ × NLEN tile B~tile~^T^ in column-major register layout,
-and _vd_ as an MLEN×NLEN_MAX physical accumulator tile (row-major register
-layout), of which only the first NLEN columns are active.
-_vs1_ and _vs2_ have elements of width SEW÷8; _vd_ has elements of width SEW.
+`vs1` is interpreted as the `MLEN` × `K~eff~` tile A~tile~ in row-major register layout, and `vs2` is interpreted as the `K~eff~` × `NLEN` tile B~tile~^T^ in column-major register layout,
+and `vd` as an `MLEN`×`NLEN_MAX` physical accumulator tile (row-major register
+layout), of which only the first `NLEN` columns are active.
+`vs1` and `vs2` have elements of width `SEW`÷8; `vd` has elements of width `SEW`.
 +
-K_eff = KLEN × 8 × LMUL.
+`K_eff` = `KLEN` × 8 × `LMUL`.
 `VL` shall be an integer multiple of `KLEN × LMUL`, selecting exactly
 `NLEN = VL / (KLEN × LMUL)` active columns of B~tile~^T^ and C.
 An instruction with a nonconforming `VL` is reserved
@@ -6914,20 +6914,20 @@ An instruction with a nonconforming `VL` is reserved
 The remaining columns of the physical C tile are C tile tail elements.
 The signedness of each input operand is selected by `altfmt_A` and `altfmt_B` in `vtype`:
 0 = signed, 1 = unsigned.
-Accumulation is modular (wraps at 2^SEW^).
+Accumulation is modular (wraps at 2^`SEW`^).
 +
-Only SEW ∈ {32, 64} is valid (giving EEW = 4 or 8); SEW ∈ {8, 16} is _reserved_.
+Only `SEW` ∈ {32, 64} is valid (giving `EEW` = 4 or 8); `SEW` ∈ {8, 16} is _reserved_.
 
 Exceptions::
-If the _vd_ register group overlaps the _vs1_ or _vs2_ register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
+If the `vd` register group overlaps the `vs1` or `vs2` register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
 +
 _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vstart` ≠ 0.
-* SEW < 32 (EEW = SEW÷8 would be sub-nibble).
-* EMUL_C (= VLEN ÷ (SEW × KLEN²)) is not in \{1, 2, 4, 8, 16}.
-* _vs1_ or _vs2_ is not aligned for LMUL.
-* _vd_ is not aligned for EMUL_C.
+* `SEW` < 32 (`EEW` = `SEW`÷8 would be sub-nibble).
+* `EMUL_C` (= `VLEN` ÷ (`SEW` × `KLEN`²)) is not in \{1, 2, 4, 8, 16}.
+* `vs1` or `vs2` is not aligned for `LMUL`.
+* `vd` is not aligned for `EMUL_C`.
 * When `vm=1`: the selected row in <<tbl-int-encoding-map>> is marked `_reserved_`, or the extension named by that row is not implemented.
 
 Operation::
@@ -6961,14 +6961,14 @@ Included in::
 
 <<<
 [#insns-vf8wmmacc_vv,reftext="Floating-Point 8× Widening Matrix Multiply-Accumulate"]
-==== vf8wmmacc.vv
+==== `vf8wmmacc.vv`
 
 Synopsis::
 Floating-Point 8× Widening Matrix Multiply-Accumulate
 
 Mnemonic::
-vf8wmmacc.vv _vd_, _vs1_, _vs2_ +
-vf8wmmacc.vv _vd_, _vs1_, _vs2_, v0.scale
+`vf8wmmacc.vv` `vd`, `vs1`, `vs2` +
+`vf8wmmacc.vv` `vd`, `vs1`, `vs2`, `v0.scale`
 
 Encoding::
 [wavedrom, , svg]
@@ -6985,28 +6985,28 @@ Encoding::
 ....
 
 Description::
-Interpreting _vs1_ as A~tile~ and _vs2_ as
+Interpreting `vs1` as A~tile~ and `vs2` as
 B~tile~^T^, the instruction computes
 
 T = A~tile~ × B~tile~^T^
 
-and accumulates T into _vd_: C ← C + T,
+and accumulates T into `vd`: C ← C + T,
 with a widening factor of 8 applied to the K dimension.
 +
-_vs1_ is interpreted as the MLEN × K~eff~ tile A~tile~ in row-major register layout, and _vs2_ is interpreted as the K~eff~ × NLEN tile B~tile~^T^ in column-major register layout,
-and _vd_ as an MLEN×NLEN_MAX physical accumulator tile (row-major register
-layout), of which only the first NLEN columns are active.
-_vs1_ and _vs2_ have elements of width SEW÷8; _vd_ has elements of width SEW.
+`vs1` is interpreted as the `MLEN` × `K~eff~` tile A~tile~ in row-major register layout, and `vs2` is interpreted as the `K~eff~` × `NLEN` tile B~tile~^T^ in column-major register layout,
+and `vd` as an `MLEN`×`NLEN_MAX` physical accumulator tile (row-major register
+layout), of which only the first `NLEN` columns are active.
+`vs1` and `vs2` have elements of width `SEW`÷8; `vd` has elements of width `SEW`.
 +
-K_eff = KLEN × 8 × LMUL.
+`K_eff` = `KLEN` × 8 × `LMUL`.
 `VL` shall be an integer multiple of `KLEN × LMUL`, selecting exactly
 `NLEN = VL / (KLEN × LMUL)` active columns of B~tile~^T^ and C.
 An instruction with a nonconforming `VL` is reserved
 (see <<integrated-matrix-active-tile-geometry>>).
 The remaining columns of the physical C tile are C tile tail elements.
 The floating-point format for A and B elements is selected independently by
-`altfmt_A` and `altfmt_B`, interpreted for input element width SEW÷8; the C
-format is selected by `altfmt`, interpreted for width SEW.
+`altfmt_A` and `altfmt_B`, interpreted for input element width `SEW`÷8; the C
+format is selected by `altfmt`, interpreted for width `SEW`.
 Final accumulation into the C accumulator format uses the dynamic rounding mode from `frm`.
 Any intermediate grouping, partial-sum formation, and optional rounding of partial sums follow <<arithmetic-considerations>>.
 Floating-point exception flags accumulate in `fflags`.
@@ -7016,22 +7016,22 @@ factors for microscaling; the scale format is determined by the input data
 type (see <<integrated-matrix-microscaling>>). The `bs` field in `vtype`
 selects the block size (32 or 16 elements).
 +
-Only SEW ∈ {32, 64} is valid (giving EEW = 4 or 8); SEW ∈ {8, 16} is _reserved_.
+Only `SEW` ∈ {32, 64} is valid (giving `EEW` = 4 or 8); `SEW` ∈ {8, 16} is _reserved_.
 
 Exceptions::
-If the _vd_ register group overlaps the _vs1_ or _vs2_ register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
+If the `vd` register group overlaps the `vs1` or `vs2` register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
 +
 _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vstart` ≠ 0.
-* SEW < 32 (EEW = SEW÷8 would be sub-nibble).
-* EMUL_C (= VLEN ÷ (SEW × KLEN²)) is not in \{1, 2, 4, 8, 16}.
-* _vs1_ or _vs2_ is not aligned for LMUL.
-* _vd_ is not aligned for EMUL_C.
+* `SEW` < 32 (`EEW` = `SEW`÷8 would be sub-nibble).
+* `EMUL_C` (= `VLEN` ÷ (`SEW` × `KLEN`²)) is not in \{1, 2, 4, 8, 16}.
+* `vs1` or `vs2` is not aligned for `LMUL`.
+* `vd` is not aligned for `EMUL_C`.
 * When `vm=0`: the selected MX cell in <<tbl-fp-encoding-map>> is `—` or `_reserved_`, or any required extension named by that cell is not implemented.
-* When `vm=0`: SEW × KLEN < 16.
-* When `vm=0` and `bs=1`: W × LMUL > SEW (i.e., 8 × LMUL > SEW).
-* When `vm=0`: _vd_, _vs1_, or _vs2_ overlaps `v0`.
+* When `vm=0`: `SEW` × `KLEN` < 16.
+* When `vm=0` and `bs=1`: `W` × `LMUL` > `SEW` (i.e., 8 × `LMUL` > `SEW`).
+* When `vm=0`: `vd`, `vs1`, or `vs2` overlaps `v0`.
 * When `vm=1`: the selected row in <<tbl-fp-encoding-map>> is marked `_reserved_`, or any extension named by that row is not implemented.
 
 Operation::
@@ -7084,13 +7084,13 @@ Included in::
 
 <<<
 [#insns-vfmmacc_vv,reftext="Floating-Point Matrix Multiply-Accumulate"]
-==== vfmmacc.vv
+==== `vfmmacc.vv`
 
 Synopsis::
 Floating-Point Matrix Multiply-Accumulate
 
 Mnemonic::
-vfmmacc.vv _vd_, _vs1_, _vs2_
+`vfmmacc.vv` `vd`, `vs1`, `vs2`
 
 Encoding::
 [wavedrom, , svg]
@@ -7107,18 +7107,18 @@ Encoding::
 ....
 
 Description::
-Interpreting _vs1_ as A~tile~ and _vs2_ as
+Interpreting `vs1` as A~tile~ and `vs2` as
 B~tile~^T^, the instruction computes
 
 T = A~tile~ × B~tile~^T^
 
-and accumulates T into _vd_: C ← C + T.
+and accumulates T into `vd`: C ← C + T.
 +
-_vs1_ is interpreted as the MLEN × K~eff~ tile A~tile~ in row-major register layout, and _vs2_ is interpreted as the K~eff~ × NLEN tile B~tile~^T^ in column-major register layout,
-and _vd_ as an MLEN×NLEN_MAX physical accumulator tile (row-major register
-layout), of which only the first NLEN columns are active. All three tiles have elements of width SEW.
+`vs1` is interpreted as the `MLEN` × `K~eff~` tile A~tile~ in row-major register layout, and `vs2` is interpreted as the `K~eff~` × `NLEN` tile B~tile~^T^ in column-major register layout,
+and `vd` as an `MLEN`×`NLEN_MAX` physical accumulator tile (row-major register
+layout), of which only the first `NLEN` columns are active. All three tiles have elements of width `SEW`.
 +
-K_eff = KLEN × LMUL.
+`K_eff` = `KLEN` × `LMUL`.
 `VL` shall be an integer multiple of `KLEN × LMUL`, selecting exactly
 `NLEN = VL / (KLEN × LMUL)` active columns of B~tile~^T^ and C.
 An instruction with a nonconforming `VL` is reserved
@@ -7135,15 +7135,15 @@ Microscaling (`vm=0`) is not supported for non-widening floating-point
 multiply-accumulate; `vm=0` is _reserved_.
 
 Exceptions::
-If the _vd_ register group overlaps the _vs1_ or _vs2_ register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
+If the `vd` register group overlaps the `vs1` or `vs2` register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
 +
 _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vstart` ≠ 0.
 * `vm` = 0 (_reserved_).
-* EMUL_C (= VLEN ÷ (SEW × KLEN²)) is not in \{1, 2, 4, 8, 16}.
-* _vs1_ or _vs2_ is not aligned for LMUL.
-* _vd_ is not aligned for EMUL_C.
+* `EMUL_C` (= `VLEN` ÷ (`SEW` × `KLEN`²)) is not in \{1, 2, 4, 8, 16}.
+* `vs1` or `vs2` is not aligned for `LMUL`.
+* `vd` is not aligned for `EMUL_C`.
 * The selected row in <<tbl-fp-encoding-map>> is marked `_reserved_`, or any extension named by that row is not implemented.
 
 Operation::
@@ -7179,14 +7179,14 @@ Included in::
 
 <<<
 [#insns-vfqmmacc_vv,reftext="Floating-Point Quad-Widening Matrix Multiply-Accumulate"]
-==== vfqmmacc.vv
+==== `vfqmmacc.vv`
 
 Synopsis::
 Floating-Point Quad-Widening Matrix Multiply-Accumulate
 
 Mnemonic::
-vfqmmacc.vv _vd_, _vs1_, _vs2_ +
-vfqmmacc.vv _vd_, _vs1_, _vs2_, v0.scale
+`vfqmmacc.vv` `vd`, `vs1`, `vs2` +
+`vfqmmacc.vv` `vd`, `vs1`, `vs2`, `v0.scale`
 
 Encoding::
 [wavedrom, , svg]
@@ -7203,28 +7203,28 @@ Encoding::
 ....
 
 Description::
-Interpreting _vs1_ as A~tile~ and _vs2_ as
+Interpreting `vs1` as A~tile~ and `vs2` as
 B~tile~^T^, the instruction computes
 
 T = A~tile~ × B~tile~^T^
 
-and accumulates T into _vd_: C ← C + T,
+and accumulates T into `vd`: C ← C + T,
 with a widening factor of 4 applied to the K dimension.
 +
-_vs1_ is interpreted as the MLEN × K~eff~ tile A~tile~ in row-major register layout, and _vs2_ is interpreted as the K~eff~ × NLEN tile B~tile~^T^ in column-major register layout,
-and _vd_ as an MLEN×NLEN_MAX physical accumulator tile (row-major register
-layout), of which only the first NLEN columns are active.
-_vs1_ and _vs2_ have elements of width SEW÷4; _vd_ has elements of width SEW.
+`vs1` is interpreted as the `MLEN` × `K~eff~` tile A~tile~ in row-major register layout, and `vs2` is interpreted as the `K~eff~` × `NLEN` tile B~tile~^T^ in column-major register layout,
+and `vd` as an `MLEN`×`NLEN_MAX` physical accumulator tile (row-major register
+layout), of which only the first `NLEN` columns are active.
+`vs1` and `vs2` have elements of width `SEW`÷4; `vd` has elements of width `SEW`.
 +
-K_eff = KLEN × 4 × LMUL.
+`K_eff` = `KLEN` × 4 × `LMUL`.
 `VL` shall be an integer multiple of `KLEN × LMUL`, selecting exactly
 `NLEN = VL / (KLEN × LMUL)` active columns of B~tile~^T^ and C.
 An instruction with a nonconforming `VL` is reserved
 (see <<integrated-matrix-active-tile-geometry>>).
 The remaining columns of the physical C tile are C tile tail elements.
 The floating-point format for A and B elements is selected independently by
-`altfmt_A` and `altfmt_B`, interpreted for input element width SEW÷4; the C
-format is selected by `altfmt`, interpreted for width SEW.
+`altfmt_A` and `altfmt_B`, interpreted for input element width `SEW`÷4; the C
+format is selected by `altfmt`, interpreted for width `SEW`.
 Final accumulation into the C accumulator format uses the dynamic rounding mode from `frm`.
 Any intermediate grouping, partial-sum formation, and optional rounding of partial sums follow <<arithmetic-considerations>>.
 Floating-point exception flags accumulate in `fflags`.
@@ -7238,19 +7238,19 @@ Only `SEW ∈ {16, 32, 64}` is valid, giving
 `SEW = 8`, which would imply `EEW = 2`, is _reserved_.
 
 Exceptions::
-If the _vd_ register group overlaps the _vs1_ or _vs2_ register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
+If the `vd` register group overlaps the `vs1` or `vs2` register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
 +
 _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vstart` ≠ 0.
 * `SEW = 8` (`EEW = SEW ÷ 4 = 2` is reserved).
-* EMUL_C (= VLEN ÷ (SEW × KLEN²)) is not in \{1, 2, 4, 8, 16}.
-* _vs1_ or _vs2_ is not aligned for LMUL.
-* _vd_ is not aligned for EMUL_C.
+* `EMUL_C` (= `VLEN` ÷ (`SEW` × `KLEN`²)) is not in \{1, 2, 4, 8, 16}.
+* `vs1` or `vs2` is not aligned for `LMUL`.
+* `vd` is not aligned for `EMUL_C`.
 * When `vm=0`: the selected MX cell in <<tbl-fp-encoding-map>> is `—` or `_reserved_`, or any required extension named by that cell is not implemented.
-* When `vm=0`: SEW × KLEN < 16.
-* When `vm=0` and `bs=1`: W × LMUL > SEW.
-* When `vm=0`: _vd_, _vs1_, or _vs2_ overlaps `v0`.
+* When `vm=0`: `SEW` × `KLEN` < 16.
+* When `vm=0` and `bs=1`: `W` × `LMUL` > `SEW`.
+* When `vm=0`: `vd`, `vs1`, or `vs2` overlaps `v0`.
 * When `vm=1`: the selected row in <<tbl-fp-encoding-map>> is marked `_reserved_`, or any extension named by that row is not implemented.
 
 Operation::
@@ -7304,14 +7304,14 @@ Included in::
 
 <<<
 [#insns-vfwmmacc_vv,reftext="Floating-Point Widening Matrix Multiply-Accumulate"]
-==== vfwmmacc.vv
+==== `vfwmmacc.vv`
 
 Synopsis::
 Floating-Point Widening Matrix Multiply-Accumulate
 
 Mnemonic::
-vfwmmacc.vv _vd_, _vs1_, _vs2_ +
-vfwmmacc.vv _vd_, _vs1_, _vs2_, v0.scale
+`vfwmmacc.vv` `vd`, `vs1`, `vs2` +
+`vfwmmacc.vv` `vd`, `vs1`, `vs2`, `v0.scale`
 
 Encoding::
 [wavedrom, , svg]
@@ -7328,28 +7328,28 @@ Encoding::
 ....
 
 Description::
-Interpreting _vs1_ as A~tile~ and _vs2_ as
+Interpreting `vs1` as A~tile~ and `vs2` as
 B~tile~^T^, the instruction computes
 
 T = A~tile~ × B~tile~^T^
 
-and accumulates T into _vd_: C ← C + T,
+and accumulates T into `vd`: C ← C + T,
 with a widening factor of 2 applied to the K dimension.
 +
-_vs1_ is interpreted as the MLEN × K~eff~ tile A~tile~ in row-major register layout, and _vs2_ is interpreted as the K~eff~ × NLEN tile B~tile~^T^ in column-major register layout,
-and _vd_ as an MLEN×NLEN_MAX physical accumulator tile (row-major register
-layout), of which only the first NLEN columns are active.
-_vs1_ and _vs2_ have elements of width SEW÷2; _vd_ has elements of width SEW.
+`vs1` is interpreted as the `MLEN` × `K~eff~` tile A~tile~ in row-major register layout, and `vs2` is interpreted as the `K~eff~` × `NLEN` tile B~tile~^T^ in column-major register layout,
+and `vd` as an `MLEN`×`NLEN_MAX` physical accumulator tile (row-major register
+layout), of which only the first `NLEN` columns are active.
+`vs1` and `vs2` have elements of width `SEW`÷2; `vd` has elements of width `SEW`.
 +
-K_eff = KLEN × 2 × LMUL.
+`K_eff` = `KLEN` × 2 × `LMUL`.
 `VL` shall be an integer multiple of `KLEN × LMUL`, selecting exactly
 `NLEN = VL / (KLEN × LMUL)` active columns of B~tile~^T^ and C.
 An instruction with a nonconforming `VL` is reserved
 (see <<integrated-matrix-active-tile-geometry>>).
 The remaining columns of the physical C tile are C tile tail elements.
 The floating-point format for A and B elements is selected independently by
-`altfmt_A` and `altfmt_B`, interpreted for input element width SEW÷2; the C
-format is selected by `altfmt`, interpreted for width SEW.
+`altfmt_A` and `altfmt_B`, interpreted for input element width `SEW`÷2; the C
+format is selected by `altfmt`, interpreted for width `SEW`.
 Final accumulation into the C accumulator format uses the dynamic rounding mode from `frm`.
 Any intermediate grouping, partial-sum formation, and optional rounding of partial sums follow <<arithmetic-considerations>>.
 Floating-point exception flags accumulate in `fflags`.
@@ -7360,18 +7360,18 @@ type (see <<integrated-matrix-microscaling>>). The `bs` field in `vtype`
 selects the block size (32 or 16 elements).
 
 Exceptions::
-If the _vd_ register group overlaps the _vs1_ or _vs2_ register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
+If the `vd` register group overlaps the `vs1` or `vs2` register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
 +
 _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vstart` ≠ 0.
-* EMUL_C (= VLEN ÷ (SEW × KLEN²)) is not in \{1, 2, 4, 8, 16}.
-* _vs1_ or _vs2_ is not aligned for LMUL.
-* _vd_ is not aligned for EMUL_C.
+* `EMUL_C` (= `VLEN` ÷ (`SEW` × `KLEN`²)) is not in \{1, 2, 4, 8, 16}.
+* `vs1` or `vs2` is not aligned for `LMUL`.
+* `vd` is not aligned for `EMUL_C`.
 * When `vm=0`: the selected MX cell in <<tbl-fp-encoding-map>> is `—` or `_reserved_`, or any required extension named by that cell is not implemented.
-* When `vm=0`: SEW × KLEN < 16.
-* When `vm=0` and `bs=1`: W × LMUL > SEW.
-* When `vm=0`: _vd_, _vs1_, or _vs2_ overlaps `v0`.
+* When `vm=0`: `SEW` × `KLEN` < 16.
+* When `vm=0` and `bs=1`: `W` × `LMUL` > `SEW`.
+* When `vm=0`: `vd`, `vs1`, or `vs2` overlaps `v0`.
 * When `vm=1`: the selected row in <<tbl-fp-encoding-map>> is marked `_reserved_`, or any extension named by that row is not implemented.
 
 Operation::
@@ -7422,13 +7422,13 @@ Included in::
 
 <<<
 [#insns-vfwimmacc_vv,reftext="Integer-Input Widening FP-Accumulate Matrix Multiply-Accumulate (MX)"]
-==== vfwimmacc.vv
+==== `vfwimmacc.vv`
 
 Synopsis::
 Integer-Input Widening Floating-Point-Accumulate Matrix Multiply-Accumulate with Microscaling
 
 Mnemonic::
-vfwimmacc.vv _vd_, _vs1_, _vs2_, v0.scale
+`vfwimmacc.vv` `vd`, `vs1`, `vs2`, `v0.scale`
 
 Encoding::
 [wavedrom, , svg]
@@ -7448,22 +7448,22 @@ NOTE: This instruction shares its opcode with `vwmmacc.vv`; `vm=0` selects
 the integer-input FP-accumulate MX form. `vwmmacc.vv` requires `vm=1`.
 
 Description::
-Interpreting _vs1_ as A~tile~ and _vs2_ as
+Interpreting `vs1` as A~tile~ and `vs2` as
 B~tile~^T^, the instruction computes the exact integer
 tile product
 
 T = A~tile~ × B~tile~^T^
 
 block by block, scales each block by the paired scale factors in `v0`,
-and accumulates the scaled result into _vd_: C ← C + scale_A × scale_B × T.
+and accumulates the scaled result into `vd`: C ← C + `scale_A` × `scale_B` × T.
 The widening factor is 2 applied to the K dimension.
 +
-_vs1_ is interpreted as the MLEN × K~eff~ tile A~tile~ in row-major register layout, and _vs2_ is interpreted as the K~eff~ × NLEN tile B~tile~^T^ in column-major register layout,
-and _vd_ as an MLEN×NLEN_MAX physical FP accumulator tile (row-major
-register layout), of which only the first NLEN columns are active.
-_vs1_ and _vs2_ have integer elements of width SEW÷2; _vd_ has FP elements of width SEW.
+`vs1` is interpreted as the `MLEN` × `K~eff~` tile A~tile~ in row-major register layout, and `vs2` is interpreted as the `K~eff~` × `NLEN` tile B~tile~^T^ in column-major register layout,
+and `vd` as an `MLEN`×`NLEN_MAX` physical FP accumulator tile (row-major
+register layout), of which only the first `NLEN` columns are active.
+`vs1` and `vs2` have integer elements of width `SEW`÷2; `vd` has FP elements of width `SEW`.
 +
-K_eff = KLEN × 2 × LMUL.
+`K_eff` = `KLEN` × 2 × `LMUL`.
 `VL` shall be an integer multiple of `KLEN × LMUL`, selecting exactly
 `NLEN = VL / (KLEN × LMUL)` active columns of B~tile~^T^ and C.
 An instruction with a nonconforming `VL` is reserved
@@ -7476,26 +7476,26 @@ The register `v0` supplies paired block-scale factors using the same
 tile-strided layout as `vfwmmacc.vv` (see <<integrated-matrix-microscaling>>).
 The `bs` field in `vtype` selects the block size (32 or 16 elements).
 +
-The encodings SEW=8 (EEW=4, Int4 inputs into OFP8 accumulator), SEW=32, and SEW=64 are _reserved_.
+The encodings `SEW`=8 (`EEW`=4, Int4 inputs into OFP8 accumulator), `SEW`=32, and `SEW`=64 are _reserved_.
 
 Exceptions::
-If the _vd_ register group overlaps the _vs1_ or _vs2_ register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
+If the `vd` register group overlaps the `vs1` or `vs2` register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
 +
 _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vstart` ≠ 0.
-* SEW = 8 (reserved encoding).
-* SEW = 32 (reserved encoding).
-* SEW = 64 (reserved encoding).
+* `SEW` = 8 (reserved encoding).
+* `SEW` = 32 (reserved encoding).
+* `SEW` = 64 (reserved encoding).
 * `altfmt_A` = 1 (reserved; MXINT inputs are signed).
 * `altfmt_B` = 1 (reserved; MXINT inputs are signed).
 * The selected MX cell in <<tbl-intmx-encoding-map>> is `_reserved_`, or the extension named by that cell is not implemented.
-* EMUL_C (= VLEN ÷ (SEW × KLEN²)) is not in \{1, 2, 4, 8, 16}.
-* _vs1_ or _vs2_ is not aligned for LMUL.
-* _vd_ is not aligned for EMUL_C.
-* SEW × KLEN < 16.
-* When `bs=1`: W × LMUL > SEW (i.e., 2 × LMUL > SEW).
-* _vd_, _vs1_, or _vs2_ overlaps `v0`.
+* `EMUL_C` (= `VLEN` ÷ (`SEW` × `KLEN`²)) is not in \{1, 2, 4, 8, 16}.
+* `vs1` or `vs2` is not aligned for `LMUL`.
+* `vd` is not aligned for `EMUL_C`.
+* `SEW` × `KLEN` < 16.
+* When `bs=1`: `W` × `LMUL` > `SEW` (i.e., 2 × `LMUL` > `SEW`).
+* `vd`, `vs1`, or `vs2` overlaps `v0`.
 
 Operation::
 [source,sail]
@@ -7544,13 +7544,13 @@ Included in::
 
 <<<
 [#insns-vf8wimmacc_vv,reftext="Integer-Input 8× Widening FP-Accumulate Matrix Multiply-Accumulate (MX)"]
-==== vf8wimmacc.vv
+==== `vf8wimmacc.vv`
 
 Synopsis::
 Integer-Input 8× Widening Floating-Point-Accumulate Matrix Multiply-Accumulate with Microscaling
 
 Mnemonic::
-vf8wimmacc.vv _vd_, _vs1_, _vs2_, v0.scale
+`vf8wimmacc.vv` `vd`, `vs1`, `vs2`, `v0.scale`
 
 Encoding::
 [wavedrom, , svg]
@@ -7570,22 +7570,22 @@ NOTE: This instruction shares its opcode with `v8wmmacc.vv`; `vm=0` selects
 the integer-input FP-accumulate MX form. `v8wmmacc.vv` requires `vm=1`.
 
 Description::
-Interpreting _vs1_ as A~tile~ and _vs2_ as
+Interpreting `vs1` as A~tile~ and `vs2` as
 B~tile~^T^, the instruction computes the exact integer
 tile product
 
 T = A~tile~ × B~tile~^T^
 
 block by block, scales each block by the paired scale factors in `v0`,
-and accumulates the scaled result into _vd_: C ← C + scale_A × scale_B × T.
+and accumulates the scaled result into `vd`: C ← C + `scale_A` × `scale_B` × T.
 The widening factor is 8 applied to the K dimension.
 +
-_vs1_ is interpreted as the MLEN × K~eff~ tile A~tile~ in row-major register layout, and _vs2_ is interpreted as the K~eff~ × NLEN tile B~tile~^T^ in column-major register layout,
-and _vd_ as an MLEN×NLEN_MAX physical FP accumulator tile (row-major
-register layout), of which only the first NLEN columns are active.
-_vs1_ and _vs2_ have integer elements of width SEW÷8; _vd_ has FP elements of width SEW.
+`vs1` is interpreted as the `MLEN` × `K~eff~` tile A~tile~ in row-major register layout, and `vs2` is interpreted as the `K~eff~` × `NLEN` tile B~tile~^T^ in column-major register layout,
+and `vd` as an `MLEN`×`NLEN_MAX` physical FP accumulator tile (row-major
+register layout), of which only the first `NLEN` columns are active.
+`vs1` and `vs2` have integer elements of width `SEW`÷8; `vd` has FP elements of width `SEW`.
 +
-K_eff = KLEN × 8 × LMUL.
+`K_eff` = `KLEN` × 8 × `LMUL`.
 `VL` shall be an integer multiple of `KLEN × LMUL`, selecting exactly
 `NLEN = VL / (KLEN × LMUL)` active columns of B~tile~^T^ and C.
 An instruction with a nonconforming `VL` is reserved
@@ -7598,24 +7598,24 @@ The register `v0` supplies paired block-scale factors using the same
 tile-strided layout as `vf8wmmacc.vv` (see <<integrated-matrix-microscaling>>).
 The `bs` field in `vtype` selects the block size (32 or 16 elements).
 +
-Only SEW ∈ {32, 64} is valid; SEW ∈ {8, 16} is _reserved_.
+Only `SEW` ∈ {32, 64} is valid; `SEW` ∈ {8, 16} is _reserved_.
 
 Exceptions::
-If the _vd_ register group overlaps the _vs1_ or _vs2_ register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
+If the `vd` register group overlaps the `vs1` or `vs2` register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
 +
 _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vstart` ≠ 0.
-* SEW < 32 (reserved encoding).
+* `SEW` < 32 (reserved encoding).
 * `altfmt_A` = 1 (reserved; MXINT inputs are signed).
 * `altfmt_B` = 1 (reserved; MXINT inputs are signed).
 * The selected MX cell in <<tbl-intmx-encoding-map>> is `_reserved_`, or the extension named by that cell is not implemented.
-* EMUL_C (= VLEN ÷ (SEW × KLEN²)) is not in \{1, 2, 4, 8, 16}.
-* _vs1_ or _vs2_ is not aligned for LMUL.
-* _vd_ is not aligned for EMUL_C.
-* SEW × KLEN < 16.
-* When `bs=1`: W × LMUL > SEW (i.e., 8 × LMUL > SEW).
-* _vd_, _vs1_, or _vs2_ overlaps `v0`.
+* `EMUL_C` (= `VLEN` ÷ (`SEW` × `KLEN`²)) is not in \{1, 2, 4, 8, 16}.
+* `vs1` or `vs2` is not aligned for `LMUL`.
+* `vd` is not aligned for `EMUL_C`.
+* `SEW` × `KLEN` < 16.
+* When `bs=1`: `W` × `LMUL` > `SEW` (i.e., 8 × `LMUL` > `SEW`).
+* `vd`, `vs1`, or `vs2` overlaps `v0`.
 
 Operation::
 [source,sail]
@@ -7661,13 +7661,13 @@ Included in::
 
 <<<
 [#insns-vfqimmacc_vv,reftext="Integer-Input Quad-Widening FP-Accumulate Matrix Multiply-Accumulate (MX)"]
-==== vfqimmacc.vv
+==== `vfqimmacc.vv`
 
 Synopsis::
 Integer-Input Quad-Widening Floating-Point-Accumulate Matrix Multiply-Accumulate with Microscaling
 
 Mnemonic::
-vfqimmacc.vv _vd_, _vs1_, _vs2_, v0.scale
+`vfqimmacc.vv` `vd`, `vs1`, `vs2`, `v0.scale`
 
 Encoding::
 [wavedrom, , svg]
@@ -7687,22 +7687,22 @@ NOTE: This instruction shares its opcode with `vqmmacc.vv`; `vm=0` selects
 the integer-input FP-accumulate MX form. `vqmmacc.vv` requires `vm=1`.
 
 Description::
-Interpreting _vs1_ as A~tile~ and _vs2_ as
+Interpreting `vs1` as A~tile~ and `vs2` as
 B~tile~^T^, the instruction computes the exact integer
 tile product
 
 T = A~tile~ × B~tile~^T^
 
 block by block, scales each block by the paired scale factors in `v0`,
-and accumulates the scaled result into _vd_: C ← C + scale_A × scale_B × T.
+and accumulates the scaled result into `vd`: C ← C + `scale_A` × `scale_B` × T.
 The widening factor is 4 applied to the K dimension.
 +
-_vs1_ is interpreted as the MLEN × K~eff~ tile A~tile~ in row-major register layout, and _vs2_ is interpreted as the K~eff~ × NLEN tile B~tile~^T^ in column-major register layout,
-and _vd_ as an MLEN×NLEN_MAX physical FP accumulator tile (row-major
-register layout), of which only the first NLEN columns are active.
-_vs1_ and _vs2_ have integer elements of width SEW÷4; _vd_ has FP elements of width SEW.
+`vs1` is interpreted as the `MLEN` × `K~eff~` tile A~tile~ in row-major register layout, and `vs2` is interpreted as the `K~eff~` × `NLEN` tile B~tile~^T^ in column-major register layout,
+and `vd` as an `MLEN`×`NLEN_MAX` physical FP accumulator tile (row-major
+register layout), of which only the first `NLEN` columns are active.
+`vs1` and `vs2` have integer elements of width `SEW`÷4; `vd` has FP elements of width `SEW`.
 +
-K_eff = KLEN × 4 × LMUL.
+`K_eff` = `KLEN` × 4 × `LMUL`.
 `VL` shall be an integer multiple of `KLEN × LMUL`, selecting exactly
 `NLEN = VL / (KLEN × LMUL)` active columns of B~tile~^T^ and C.
 An instruction with a nonconforming `VL` is reserved
@@ -7715,26 +7715,26 @@ The register `v0` supplies paired block-scale factors using the same
 tile-strided layout as `vqmmacc.vv` (see <<integrated-matrix-microscaling>>).
 The `bs` field in `vtype` selects the block size (32 or 16 elements).
 +
-The encodings SEW=8 (EEW=2), altfmt=1 with SEW=32, and SEW=64 are _reserved_.
+The encodings `SEW`=8 (`EEW`=2), `altfmt`=1 with `SEW`=32, and `SEW`=64 are _reserved_.
 
 Exceptions::
-If the _vd_ register group overlaps the _vs1_ or _vs2_ register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
+If the `vd` register group overlaps the `vs1` or `vs2` register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
 +
 _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vstart` ≠ 0.
-* SEW = 8 (reserved encoding).
-* SEW = 32 and `altfmt` = 1 (reserved).
-* SEW = 64 (reserved encoding).
+* `SEW` = 8 (reserved encoding).
+* `SEW` = 32 and `altfmt` = 1 (reserved).
+* `SEW` = 64 (reserved encoding).
 * `altfmt_A` = 1 (reserved; MXINT inputs are signed).
 * `altfmt_B` = 1 (reserved; MXINT inputs are signed).
 * The selected MX cell in <<tbl-intmx-encoding-map>> is `_reserved_`, or the extension named by that cell is not implemented.
-* EMUL_C (= VLEN ÷ (SEW × KLEN²)) is not in \{1, 2, 4, 8, 16}.
-* _vs1_ or _vs2_ is not aligned for LMUL.
-* _vd_ is not aligned for EMUL_C.
-* SEW × KLEN < 16.
-* When `bs=1`: W × LMUL > SEW (i.e., 4 × LMUL > SEW).
-* _vd_, _vs1_, or _vs2_ overlaps `v0`.
+* `EMUL_C` (= `VLEN` ÷ (`SEW` × `KLEN`²)) is not in \{1, 2, 4, 8, 16}.
+* `vs1` or `vs2` is not aligned for `LMUL`.
+* `vd` is not aligned for `EMUL_C`.
+* `SEW` × `KLEN` < 16.
+* When `bs=1`: `W` × `LMUL` > `SEW` (i.e., 4 × `LMUL` > `SEW`).
+* `vd`, `vs1`, or `vs2` overlaps `v0`.
 
 Operation::
 [source,sail]
@@ -7783,13 +7783,13 @@ Included in::
 
 <<<
 [#insns-vmmacc_vv,reftext="Integer Matrix Multiply-Accumulate"]
-==== vmmacc.vv
+==== `vmmacc.vv`
 
 Synopsis::
 Integer Matrix Multiply-Accumulate
 
 Mnemonic::
-vmmacc.vv _vd_, _vs1_, _vs2_
+`vmmacc.vv` `vd`, `vs1`, `vs2`
 
 Encoding::
 [wavedrom, , svg]
@@ -7806,18 +7806,18 @@ Encoding::
 ....
 
 Description::
-Interpreting _vs1_ as A~tile~ and _vs2_ as
+Interpreting `vs1` as A~tile~ and `vs2` as
 B~tile~^T^, the instruction computes
 
 T = A~tile~ × B~tile~^T^
 
-and accumulates T into _vd_: C ← C + T.
+and accumulates T into `vd`: C ← C + T.
 +
-_vs1_ is interpreted as the MLEN × K~eff~ tile A~tile~ in row-major register layout, and _vs2_ is interpreted as the K~eff~ × NLEN tile B~tile~^T^ in column-major register layout,
-and _vd_ as an MLEN×NLEN_MAX physical accumulator tile (row-major register
-layout), of which only the first NLEN columns are active. All three tiles have elements of width SEW.
+`vs1` is interpreted as the `MLEN` × `K~eff~` tile A~tile~ in row-major register layout, and `vs2` is interpreted as the `K~eff~` × `NLEN` tile B~tile~^T^ in column-major register layout,
+and `vd` as an `MLEN`×`NLEN_MAX` physical accumulator tile (row-major register
+layout), of which only the first `NLEN` columns are active. All three tiles have elements of width `SEW`.
 +
-K_eff = KLEN × LMUL.
+`K_eff` = `KLEN` × `LMUL`.
 `VL` shall be an integer multiple of `KLEN × LMUL`, selecting exactly
 `NLEN = VL / (KLEN × LMUL)` active columns of B~tile~^T^ and C.
 An instruction with a nonconforming `VL` is reserved
@@ -7825,18 +7825,18 @@ An instruction with a nonconforming `VL` is reserved
 The remaining columns of the physical C tile are C tile tail elements.
 The signedness of each input operand is selected by `altfmt_A` and `altfmt_B` in `vtype`:
 0 = signed, 1 = unsigned.
-Accumulation is modular (wraps at 2^SEW^).
+Accumulation is modular (wraps at 2^`SEW`^).
 
 Exceptions::
-If the _vd_ register group overlaps the _vs1_ or _vs2_ register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
+If the `vd` register group overlaps the `vs1` or `vs2` register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
 +
 _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vstart` ≠ 0.
 * `vm` = 0 (_reserved_).
-* EMUL_C (= VLEN ÷ (SEW × KLEN²)) is not in \{1, 2, 4, 8, 16}.
-* _vs1_ or _vs2_ is not aligned for LMUL.
-* _vd_ is not aligned for EMUL_C.
+* `EMUL_C` (= `VLEN` ÷ (`SEW` × `KLEN`²)) is not in \{1, 2, 4, 8, 16}.
+* `vs1` or `vs2` is not aligned for `LMUL`.
+* `vd` is not aligned for `EMUL_C`.
 * The selected row in <<tbl-int-encoding-map>> is marked `_reserved_`, or the extension named by that row is not implemented.
 
 Operation::
@@ -7870,13 +7870,13 @@ Included in::
 
 <<<
 [#insns-vmtl_v,reftext="Order-Preserving Tile Load"]
-==== vmtl.v
+==== `vmtl.v`
 
 Synopsis::
 Order-Preserving Matrix Tile Load
 
 Mnemonic::
-vmtl.v _vd_, (_rs1_), _rs2_ [, `KLEN_IMM`] [, _vm_]
+`vmtl.v` `vd`, (`rs1`), `rs2` [, `KLEN_IMM`] [, `vm`]
 
 Encoding::
 [wavedrom, , svg]
@@ -7895,24 +7895,24 @@ Encoding::
 ....
 
 Description::
-Loads a 2D matrix tile from memory into the vector register group starting at _vd_.
-_rs1_ holds the matrix base address; _rs2_ holds the leading dimension `LD` in elements of width SEW.
-if _rs2_ holds zero (0), the leading dimension `LD` is set to KLEN × LMUL.
+Loads a 2D matrix tile from memory into the vector register group starting at `vd`.
+`rs1` holds the matrix base address; `rs2` holds the leading dimension `LD` in elements of width `SEW`.
+if `rs2` holds zero (0), the leading dimension `LD` is set to `KLEN` × `LMUL`.
 When `KLEN_IMM` is specified, it overrides `klen[2:0]` from `vtype` for this instruction.
 Inactive elements (masked off) are left undisturbed in the destination register.
-Tail elements (index ≥ VL) are left undisturbed in the destination register.
+Tail elements (index ≥ `VL`) are left undisturbed in the destination register.
 The tail-agnostic (`vtype.vta`) and mask-agnostic (`vtype.vma`) fill policies do not apply to tile loads.
 Neither inactive nor tail elements raise memory exceptions.
 +
-Let _linesize_ = KLEN × LMUL.
+Let `linesize` = `KLEN` × `LMUL`.
 For each element index `i` in the body `[vstart, VL)` where the mask is enabled:
 +
     VD[i] = M[rs1 + (SEW ÷ 8) × ((i / linesize) × LD + (i % linesize))]
 +
 This is the correct load variant when A is stored in row-major order or when B is stored in
-column-major order: in both cases the memory layout consists of _linesize_-element
+column-major order: in both cases the memory layout consists of `linesize`-element
 contiguous segments with a stride of `LD` elements between them.
-For LMUL=1 this simplifies to KLEN-element segments.
+For `LMUL`=1 this simplifies to `KLEN`-element segments.
 
 Exceptions::
 The instruction raises the standard vector memory exceptions for active
@@ -7920,12 +7920,12 @@ elements.
 +
 _Illegal Instruction_ is raised if any of the following conditions hold:
 +
-* `vtype.vlmul` does not encode LMUL in {1, 2, 4, 8}.
-* No effective KLEN is selected.
-* The effective KLEN is not supported for the current
-  (`VLEN`, `SEW`) configuration. A nonzero instruction KLEN
+* `vtype.vlmul` does not encode `LMUL` in {1, 2, 4, 8}.
+* No effective `KLEN` is selected.
+* The effective `KLEN` is not supported for the current
+  (`VLEN`, `SEW`) configuration. A nonzero instruction `KLEN`
   field is checked exactly and is not WARL-clamped.
-* _vd_ is not aligned for LMUL, or its register group extends past `v31`.
+* `vd` is not aligned for `LMUL`, or its register group extends past `v31`.
 * `vm=0` and the destination register group overlaps `v0`.
 
 A nonzero `vstart` value is legal and is not an illegal-instruction
@@ -8015,13 +8015,13 @@ Included in::
 
 <<<
 [#insns-vmts_v,reftext="Order-Preserving Tile Store"]
-==== vmts.v
+==== `vmts.v`
 
 Synopsis::
 Order-Preserving Matrix Tile Store
 
 Mnemonic::
-vmts.v _vs3_, (_rs1_), _rs2_ [, `KLEN_IMM`] [, _vm_]
+`vmts.v` `vs3`, (`rs1`), `rs2` [, `KLEN_IMM`] [, `vm`]
 
 Encoding::
 [wavedrom, , svg]
@@ -8040,14 +8040,14 @@ Encoding::
 ....
 
 Description::
-Stores the 2D matrix tile held in the vector register group starting at _vs3_ to memory.
-_rs1_ holds the matrix base address; _rs2_ holds the leading dimension `LD` in elements of width SEW.
-if _rs2_ holds zero (0), the leading dimension `LD` is set to KLEN × LMUL.
+Stores the 2D matrix tile held in the vector register group starting at `vs3` to memory.
+`rs1` holds the matrix base address; `rs2` holds the leading dimension `LD` in elements of width `SEW`.
+if `rs2` holds zero (0), the leading dimension `LD` is set to `KLEN` × `LMUL`.
 When `KLEN_IMM` is specified, it overrides `klen[2:0]` from `vtype` for this instruction.
 Inactive elements (masked off) are not written to memory and do not raise exceptions.
-Tail elements (index ≥ VL) are not written to memory and do not raise exceptions.
+Tail elements (index ≥ `VL`) are not written to memory and do not raise exceptions.
 +
-Let _linesize_ = KLEN × LMUL.
+Let `linesize` = `KLEN` × `LMUL`.
 For each element index `i` in the body `[vstart, VL)` where the mask is enabled:
 +
     M[rs1 + (SEW ÷ 8) × ((i / linesize) × LD + (i % linesize))] = VS[i]
@@ -8058,12 +8058,12 @@ elements.
 +
 _Illegal Instruction_ is raised if any of the following conditions hold:
 +
-* `vtype.vlmul` does not encode LMUL in {1, 2, 4, 8}.
-* No effective KLEN is selected.
-* The effective KLEN is not supported for the current
-  (`VLEN`, `SEW`) configuration. A nonzero instruction KLEN
+* `vtype.vlmul` does not encode `LMUL` in {1, 2, 4, 8}.
+* No effective `KLEN` is selected.
+* The effective `KLEN` is not supported for the current
+  (`VLEN`, `SEW`) configuration. A nonzero instruction `KLEN`
   field is checked exactly and is not WARL-clamped.
-* _vs3_ is not aligned for LMUL, or its register group extends past `v31`.
+* `vs3` is not aligned for `LMUL`, or its register group extends past `v31`.
 
 A nonzero `vstart` value is legal and is not an illegal-instruction
 condition.
@@ -8154,13 +8154,13 @@ Included in::
 
 <<<
 [#insns-vmttl_v,reftext="Transposing Tile Load"]
-==== vmttl.v
+==== `vmttl.v`
 
 Synopsis::
 Transposing Matrix Tile Load
 
 Mnemonic::
-vmttl.v _vd_, (_rs1_), _rs2_ [, `KLEN_IMM`] [, _vm_]
+`vmttl.v` `vd`, (`rs1`), `rs2` [, `KLEN_IMM`] [, `vm`]
 
 Encoding::
 [wavedrom, , svg]
@@ -8193,17 +8193,17 @@ When multiple logical elements are packed within each `SEW`-bit storage
 element, the instruction transposes the storage elements but does not
 transpose the packed logical elements within them.
 
-_rs1_ holds the matrix base address; _rs2_ holds the leading dimension `LD` in elements of width SEW.
-If _rs2_ holds zero (0), the leading dimension `LD` is set to VLEN / (SEW × KLEN),
+`rs1` holds the matrix base address; `rs2` holds the leading dimension `LD` in elements of width `SEW`.
+If `rs2` holds zero (0), the leading dimension `LD` is set to `VLEN` / (`SEW` × `KLEN`),
 which is the natural maximum width of a B tile and height of an A or C tile.
-The parameter _KLEN_ refers to the result matrix tile of the transposing load operation.
+The parameter `KLEN` refers to the result matrix tile of the transposing load operation.
 When `KLEN_IMM` is specified, it overrides `klen[2:0]` from `vtype` for this instruction.
 Inactive elements (masked off) are left undisturbed in the destination register.
-Tail elements (index ≥ VL) are left undisturbed in the destination register.
+Tail elements (index ≥ `VL`) are left undisturbed in the destination register.
 The tail-agnostic (`vtype.vta`) and mask-agnostic (`vtype.vma`) fill policies do not apply to tile loads.
 Neither inactive nor tail elements raise memory exceptions.
 +
-Let _linesize_ = KLEN × LMUL.
+Let `linesize` = `KLEN` × `LMUL`.
 For each element index `i` in the body `[vstart, VL)` where the mask is enabled:
 +
     VD[i] = M[rs1 + (SEW ÷ 8) × ((i % linesize) × LD + (i / linesize))]
@@ -8214,12 +8214,12 @@ elements.
 +
 _Illegal Instruction_ is raised if any of the following conditions hold:
 +
-* `vtype.vlmul` does not encode LMUL in {1, 2, 4, 8}.
-* No effective KLEN is selected.
-* The effective KLEN is not supported for the current
-  (`VLEN`, `SEW`) configuration. A nonzero instruction KLEN
+* `vtype.vlmul` does not encode `LMUL` in {1, 2, 4, 8}.
+* No effective `KLEN` is selected.
+* The effective `KLEN` is not supported for the current
+  (`VLEN`, `SEW`) configuration. A nonzero instruction `KLEN`
   field is checked exactly and is not WARL-clamped.
-* _vd_ is not aligned for LMUL, or its register group extends past `v31`.
+* `vd` is not aligned for `LMUL`, or its register group extends past `v31`.
 * `vm=0` and the destination register group overlaps `v0`.
 
 A nonzero `vstart` value is legal and is not an illegal-instruction
@@ -8309,13 +8309,13 @@ Included in::
 
 <<<
 [#insns-vmtts_v,reftext="Transposing Tile Store"]
-==== vmtts.v
+==== `vmtts.v`
 
 Synopsis::
 Transposing Matrix Tile Store
 
 Mnemonic::
-vmtts.v _vs3_, (_rs1_), _rs2_ [, `KLEN_IMM`] [, _vm_]
+`vmtts.v` `vs3`, (`rs1`), `rs2` [, `KLEN_IMM`] [, `vm`]
 
 Encoding::
 [wavedrom, , svg]
@@ -8341,14 +8341,14 @@ transposition of `vmttl.v`.
 The instruction does not unpack, transpose, or repack logical elements
 contained within an `SEW`-bit storage element.
 
-_rs1_ holds the matrix base address; _rs2_ holds the leading dimension `LD` in elements of width SEW.
-If _rs2_ holds zero (0), the leading dimension `LD` is set to VLEN / (SEW × KLEN).
-The parameter _`KLEN`_ refers to the source matrix tile of the transposing store operation.
+`rs1` holds the matrix base address; `rs2` holds the leading dimension `LD` in elements of width `SEW`.
+If `rs2` holds zero (0), the leading dimension `LD` is set to `VLEN` / (`SEW` × `KLEN`).
+The parameter `KLEN` refers to the source matrix tile of the transposing store operation.
 When `KLEN_IMM` is specified, it overrides `klen[2:0]` from `vtype` for this instruction.
 Inactive elements (masked off) are not written to memory and do not raise exceptions.
-Tail elements (index ≥ VL) are not written to memory and do not raise exceptions.
+Tail elements (index ≥ `VL`) are not written to memory and do not raise exceptions.
 +
-Let _linesize_ = KLEN × LMUL.
+Let `linesize` = `KLEN` × `LMUL`.
 For each element index `i` in the body `[vstart, VL)` where the mask is enabled:
 +
     M[rs1 + (SEW ÷ 8) × ((i % linesize) × LD + (i / linesize))] = VS[i]
@@ -8359,12 +8359,12 @@ elements.
 +
 _Illegal Instruction_ is raised if any of the following conditions hold:
 +
-* `vtype.vlmul` does not encode LMUL in {1, 2, 4, 8}.
-* No effective KLEN is selected.
-* The effective KLEN is not supported for the current
-  (`VLEN`, `SEW`) configuration. A nonzero instruction KLEN
+* `vtype.vlmul` does not encode `LMUL` in {1, 2, 4, 8}.
+* No effective `KLEN` is selected.
+* The effective `KLEN` is not supported for the current
+  (`VLEN`, `SEW`) configuration. A nonzero instruction `KLEN`
   field is checked exactly and is not WARL-clamped.
-* _vs3_ is not aligned for LMUL, or its register group extends past `v31`.
+* `vs3` is not aligned for `LMUL`, or its register group extends past `v31`.
 
 A nonzero `vstart` value is legal and is not an illegal-instruction
 condition.
@@ -8455,13 +8455,13 @@ Included in::
 
 <<<
 [#insns-vqmmacc_vv,reftext="Integer Quad-Widening Matrix Multiply-Accumulate"]
-==== vqmmacc.vv
+==== `vqmmacc.vv`
 
 Synopsis::
 Integer Quad-Widening Matrix Multiply-Accumulate
 
 Mnemonic::
-vqmmacc.vv _vd_, _vs1_, _vs2_
+`vqmmacc.vv` `vd`, `vs1`, `vs2`
 
 Encoding::
 [wavedrom, , svg]
@@ -8478,20 +8478,20 @@ Encoding::
 ....
 
 Description::
-Interpreting _vs1_ as A~tile~ and _vs2_ as
+Interpreting `vs1` as A~tile~ and `vs2` as
 B~tile~^T^, the instruction computes
 
 T = A~tile~ × B~tile~^T^
 
-and accumulates T into _vd_: C ← C + T,
+and accumulates T into `vd`: C ← C + T,
 with a widening factor of 4 applied to the K dimension.
 +
-_vs1_ is interpreted as the MLEN × K~eff~ tile A~tile~ in row-major register layout, and _vs2_ is interpreted as the K~eff~ × NLEN tile B~tile~^T^ in column-major register layout,
-and _vd_ as an MLEN×NLEN_MAX physical accumulator tile (row-major register
-layout), of which only the first NLEN columns are active.
-_vs1_ and _vs2_ have elements of width SEW÷4; _vd_ has elements of width SEW.
+`vs1` is interpreted as the `MLEN` × `K~eff~` tile A~tile~ in row-major register layout, and `vs2` is interpreted as the `K~eff~` × `NLEN` tile B~tile~^T^ in column-major register layout,
+and `vd` as an `MLEN`×`NLEN_MAX` physical accumulator tile (row-major register
+layout), of which only the first `NLEN` columns are active.
+`vs1` and `vs2` have elements of width `SEW`÷4; `vd` has elements of width `SEW`.
 +
-K_eff = KLEN × 4 × LMUL.
+`K_eff` = `KLEN` × 4 × `LMUL`.
 `VL` shall be an integer multiple of `KLEN × LMUL`, selecting exactly
 `NLEN = VL / (KLEN × LMUL)` active columns of B~tile~^T^ and C.
 An instruction with a nonconforming `VL` is reserved
@@ -8499,21 +8499,21 @@ An instruction with a nonconforming `VL` is reserved
 The remaining columns of the physical C tile are C tile tail elements.
 The signedness of each input operand is selected by `altfmt_A` and `altfmt_B` in `vtype`:
 0 = signed, 1 = unsigned.
-Accumulation is modular (wraps at 2^SEW^).
+Accumulation is modular (wraps at 2^`SEW`^).
 Only `SEW ∈ {16, 32, 64}` is valid, giving
 `EEW = SEW ÷ 4 ∈ {4, 8, 16}`.
 `SEW = 8`, which would imply `EEW = 2`, is _reserved_.
 
 Exceptions::
-If the _vd_ register group overlaps the _vs1_ or _vs2_ register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
+If the `vd` register group overlaps the `vs1` or `vs2` register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
 +
 _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vstart` ≠ 0.
 * `SEW = 8` (`EEW = SEW ÷ 4 = 2` is reserved).
-* EMUL_C (= VLEN ÷ (SEW × KLEN²)) is not in \{1, 2, 4, 8, 16}.
-* _vs1_ or _vs2_ is not aligned for LMUL.
-* _vd_ is not aligned for EMUL_C.
+* `EMUL_C` (= `VLEN` ÷ (`SEW` × `KLEN`²)) is not in \{1, 2, 4, 8, 16}.
+* `vs1` or `vs2` is not aligned for `LMUL`.
+* `vd` is not aligned for `EMUL_C`.
 * When `vm=1`: the selected row in <<tbl-int-encoding-map>> is marked `_reserved_`, or the extension named by that row is not implemented.
 
 Operation::
@@ -8548,13 +8548,13 @@ Included in::
 
 <<<
 [#insns-vwmmacc_vv,reftext="Integer Widening Matrix Multiply-Accumulate"]
-==== vwmmacc.vv
+==== `vwmmacc.vv`
 
 Synopsis::
 Integer Widening Matrix Multiply-Accumulate
 
 Mnemonic::
-vwmmacc.vv _vd_, _vs1_, _vs2_
+`vwmmacc.vv` `vd`, `vs1`, `vs2`
 
 Encoding::
 [wavedrom, , svg]
@@ -8571,20 +8571,20 @@ Encoding::
 ....
 
 Description::
-Interpreting _vs1_ as A~tile~ and _vs2_ as
+Interpreting `vs1` as A~tile~ and `vs2` as
 B~tile~^T^, the instruction computes
 
 T = A~tile~ × B~tile~^T^
 
-and accumulates T into _vd_: C ← C + T,
+and accumulates T into `vd`: C ← C + T,
 with a widening factor of 2 applied to the K dimension.
 +
-_vs1_ is interpreted as the MLEN × K~eff~ tile A~tile~ in row-major register layout, and _vs2_ is interpreted as the K~eff~ × NLEN tile B~tile~^T^ in column-major register layout,
-and _vd_ as an MLEN×NLEN_MAX physical accumulator tile (row-major register
-layout), of which only the first NLEN columns are active.
-_vs1_ and _vs2_ have elements of width SEW÷2; _vd_ has elements of width SEW.
+`vs1` is interpreted as the `MLEN` × `K~eff~` tile A~tile~ in row-major register layout, and `vs2` is interpreted as the `K~eff~` × `NLEN` tile B~tile~^T^ in column-major register layout,
+and `vd` as an `MLEN`×`NLEN_MAX` physical accumulator tile (row-major register
+layout), of which only the first `NLEN` columns are active.
+`vs1` and `vs2` have elements of width `SEW`÷2; `vd` has elements of width `SEW`.
 +
-K_eff = KLEN × 2 × LMUL.
+`K_eff` = `KLEN` × 2 × `LMUL`.
 `VL` shall be an integer multiple of `KLEN × LMUL`, selecting exactly
 `NLEN = VL / (KLEN × LMUL)` active columns of B~tile~^T^ and C.
 An instruction with a nonconforming `VL` is reserved
@@ -8592,17 +8592,17 @@ An instruction with a nonconforming `VL` is reserved
 The remaining columns of the physical C tile are C tile tail elements.
 The signedness of each input operand is selected by `altfmt_A` and `altfmt_B` in `vtype`:
 0 = signed, 1 = unsigned.
-Accumulation is modular (wraps at 2^SEW^).
+Accumulation is modular (wraps at 2^`SEW`^).
 
 Exceptions::
-If the _vd_ register group overlaps the _vs1_ or _vs2_ register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
+If the `vd` register group overlaps the `vs1` or `vs2` register group, the behavior is UNSPECIFIED; see <<integrated-matrix-c-overlap>>.
 +
 _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vstart` ≠ 0.
-* EMUL_C (= VLEN ÷ (SEW × KLEN²)) is not in \{1, 2, 4, 8, 16}.
-* _vs1_ or _vs2_ is not aligned for LMUL.
-* _vd_ is not aligned for EMUL_C.
+* `EMUL_C` (= `VLEN` ÷ (`SEW` × `KLEN`²)) is not in \{1, 2, 4, 8, 16}.
+* `vs1` or `vs2` is not aligned for `LMUL`.
+* `vd` is not aligned for `EMUL_C`.
 * When `vm=1`: the selected row in <<tbl-int-encoding-map>> is marked `_reserved_`, or the extension named by that row is not implemented.
 
 Operation::
@@ -8657,7 +8657,7 @@ which do not acquire a dependency through an implied base extension.
 .Microscaling extensions
 [cols="19,5,18,14,26,18", options="header"]
 |===
-|Extension          | BS  | Implies          | Dependencies | Multiplicand Types                | Accumulator Type
+|Extension          | `BS`  | Implies          | Dependencies | Multiplicand Types                | Accumulator Type
 
 |Zvvxofp4ofp8mm    ^| 32 ^| Zvvofp4ofp8mm    ^| Zve32f, Zvfbfa | MXFP4 (E8M0-scaled OFP4), MXFP4   | OFP8
 |Zvvxofp4fp16mm    ^| 32 ^| Zvvofp4fp16mm    ^| Zve32f        | MXFP4, MXFP4                      | IEEE binary16
@@ -8692,7 +8692,7 @@ which do not acquire a dependency through an implied base extension.
 |Zvvxni4fp32mm     ^| 16 ^| Zvvxi4fp32mm     ^| Zve32f        | MXINT4 (E8M0-scaled Int4), MXINT4 | IEEE binary32
 |===
 
-NOTE: See <<Block size selection>> for LMUL restrictions when `bs=1`.
+NOTE: See <<Block size selection>> for `LMUL` restrictions when `bs=1`.
 
 
 === Encoding map
@@ -8721,7 +8721,7 @@ implication rules.
 ==== Floating-point encoding map
 
 Mixed-format inputs (`altfmt_A` ≠ `altfmt_B`) are permitted wherever both
-input formats are defined for a given (SEW, W) combination; those
+input formats are defined for a given (`SEW`, `W`) combination; those
 combinations are listed explicitly in the table below.
 
 For an ordinary floating-point-input instruction with `vm=1`, the selected
@@ -8746,7 +8746,7 @@ required by the selected row.
 
 [NOTE]
 ====
-For the 16-bit floating-point forms (`vfmmacc.vv`, SEW=16) the legal
+For the 16-bit floating-point forms (`vfmmacc.vv`, `SEW`=16) the legal
 accumulator format depends on whether the two inputs share a format, which
 is why a BF16 accumulator is reserved from two FP16 inputs yet legal from
 mixed FP16/BF16 inputs:
@@ -8788,91 +8788,91 @@ Implementation of the extension or extensions named in the unscaled
 .Floating-point multiply-accumulate encoding map
 [cols="2,1,1,1,2,1,2,1,2,2,2,2", options="header"]
 |===
-| Instruction | SEW | EEW | altfmt_A | Input A | altfmt_B | Input B | altfmt | C Type | Extension | MX BS=32 (vm=0) | MX BS=16 (vm=0)
+| Instruction | `SEW` | `EEW` | `altfmt_A` | Input A | `altfmt_B` | Input B | `altfmt` | C Type | Extension | MX `BS`=32 (`vm`=0) | MX `BS`=16 (`vm`=0)
 
-12+^e| *vfmmacc.vv (W=1)*
+12+^| *`vfmmacc.vv` (`W`=1)*
 
-| vfmmacc  | 8  | 8  | 0 | E4M3  | 0 | E4M3  | 0 | E4M3  | Zvvofp8mm            | — | —
-| vfmmacc  | 8  | 8  | 0 | E4M3  | 0 | E4M3  | 1 | E5M2  | Zvvofp8mm            | — | —
-| vfmmacc  | 8  | 8  | 1 | E5M2  | 1 | E5M2  | 0 | E4M3  | Zvvofp8mm            | — | —
-| vfmmacc  | 8  | 8  | 1 | E5M2  | 1 | E5M2  | 1 | E5M2  | Zvvofp8mm            | — | —
-| vfmmacc  | 8  | 8  | 0 | E4M3  | 1 | E5M2  | 0 | E4M3  | Zvvofp8mm            | — | —
-| vfmmacc  | 8  | 8  | 0 | E4M3  | 1 | E5M2  | 1 | E5M2  | Zvvofp8mm            | — | —
-| vfmmacc  | 8  | 8  | 1 | E5M2  | 0 | E4M3  | 0 | E4M3  | Zvvofp8mm            | — | —
-| vfmmacc  | 8  | 8  | 1 | E5M2  | 0 | E4M3  | 1 | E5M2  | Zvvofp8mm            | — | —
-| vfmmacc  | 16 | 16 | 0 | FP16  | 0 | FP16  | 0 | FP16  | Zvvfp16mm            | — | —
-| vfmmacc  | 16 | 16 | 0 | FP16  | 0 | FP16  | 1 | BF16  | _reserved_           | — | —
-| vfmmacc  | 16 | 16 | 1 | BF16  | 1 | BF16  | 0 | FP16  | _reserved_           | — | —
-| vfmmacc  | 16 | 16 | 1 | BF16  | 1 | BF16  | 1 | BF16  | Zvvbf16mm            | — | —
-| vfmmacc  | 16 | 16 | 0 | FP16  | 1 | BF16  | 0 | FP16  | Zvvfp16mm, Zvvbf16mm | — | —
-| vfmmacc  | 16 | 16 | 0 | FP16  | 1 | BF16  | 1 | BF16  | Zvvfp16mm, Zvvbf16mm | — | —
-| vfmmacc  | 16 | 16 | 1 | BF16  | 0 | FP16  | 0 | FP16  | Zvvfp16mm, Zvvbf16mm | — | —
-| vfmmacc  | 16 | 16 | 1 | BF16  | 0 | FP16  | 1 | BF16  | Zvvfp16mm, Zvvbf16mm | — | —
-| vfmmacc  | 32 | 32 | 0 | FP32  | 0 | FP32  | 0 | FP32  | Zvvfp32mm            | — | —
-| vfmmacc  | 32 | 32 | 0 | FP32  | 0 | FP32  | 1 | —     | _reserved_           | — | —
-| vfmmacc  | 32 | 32 | 1 | —     | × | —     | × | —     | _reserved_           | — | —
-| vfmmacc  | 32 | 32 | × | —     | 1 | —     | × | —     | _reserved_           | — | —
-| vfmmacc  | 64 | 64 | 0 | FP64  | 0 | FP64  | 0 | FP64  | Zvvfp64mm            | — | —
-| vfmmacc  | 64 | 64 | 0 | FP64  | 0 | FP64  | 1 | —     | _reserved_           | — | —
-| vfmmacc  | 64 | 64 | 1 | —     | × | —     | × | —     | _reserved_           | — | —
-| vfmmacc  | 64 | 64 | × | —     | 1 | —     | × | —     | _reserved_           | — | —
+| `vfmmacc`  | 8  | 8  | 0 | E4M3  | 0 | E4M3  | 0 | E4M3  | Zvvofp8mm            | — | —
+| `vfmmacc`  | 8  | 8  | 0 | E4M3  | 0 | E4M3  | 1 | E5M2  | Zvvofp8mm            | — | —
+| `vfmmacc`  | 8  | 8  | 1 | E5M2  | 1 | E5M2  | 0 | E4M3  | Zvvofp8mm            | — | —
+| `vfmmacc`  | 8  | 8  | 1 | E5M2  | 1 | E5M2  | 1 | E5M2  | Zvvofp8mm            | — | —
+| `vfmmacc`  | 8  | 8  | 0 | E4M3  | 1 | E5M2  | 0 | E4M3  | Zvvofp8mm            | — | —
+| `vfmmacc`  | 8  | 8  | 0 | E4M3  | 1 | E5M2  | 1 | E5M2  | Zvvofp8mm            | — | —
+| `vfmmacc`  | 8  | 8  | 1 | E5M2  | 0 | E4M3  | 0 | E4M3  | Zvvofp8mm            | — | —
+| `vfmmacc`  | 8  | 8  | 1 | E5M2  | 0 | E4M3  | 1 | E5M2  | Zvvofp8mm            | — | —
+| `vfmmacc`  | 16 | 16 | 0 | FP16  | 0 | FP16  | 0 | FP16  | Zvvfp16mm            | — | —
+| `vfmmacc`  | 16 | 16 | 0 | FP16  | 0 | FP16  | 1 | BF16  | _reserved_           | — | —
+| `vfmmacc`  | 16 | 16 | 1 | BF16  | 1 | BF16  | 0 | FP16  | _reserved_           | — | —
+| `vfmmacc`  | 16 | 16 | 1 | BF16  | 1 | BF16  | 1 | BF16  | Zvvbf16mm            | — | —
+| `vfmmacc`  | 16 | 16 | 0 | FP16  | 1 | BF16  | 0 | FP16  | Zvvfp16mm, Zvvbf16mm | — | —
+| `vfmmacc`  | 16 | 16 | 0 | FP16  | 1 | BF16  | 1 | BF16  | Zvvfp16mm, Zvvbf16mm | — | —
+| `vfmmacc`  | 16 | 16 | 1 | BF16  | 0 | FP16  | 0 | FP16  | Zvvfp16mm, Zvvbf16mm | — | —
+| `vfmmacc`  | 16 | 16 | 1 | BF16  | 0 | FP16  | 1 | BF16  | Zvvfp16mm, Zvvbf16mm | — | —
+| `vfmmacc`  | 32 | 32 | 0 | FP32  | 0 | FP32  | 0 | FP32  | Zvvfp32mm            | — | —
+| `vfmmacc`  | 32 | 32 | 0 | FP32  | 0 | FP32  | 1 | —     | _reserved_           | — | —
+| `vfmmacc`  | 32 | 32 | 1 | —     | × | —     | × | —     | _reserved_           | — | —
+| `vfmmacc`  | 32 | 32 | × | —     | 1 | —     | × | —     | _reserved_           | — | —
+| `vfmmacc`  | 64 | 64 | 0 | FP64  | 0 | FP64  | 0 | FP64  | Zvvfp64mm            | — | —
+| `vfmmacc`  | 64 | 64 | 0 | FP64  | 0 | FP64  | 1 | —     | _reserved_           | — | —
+| `vfmmacc`  | 64 | 64 | 1 | —     | × | —     | × | —     | _reserved_           | — | —
+| `vfmmacc`  | 64 | 64 | × | —     | 1 | —     | × | —     | _reserved_           | — | —
 
-12+^e| *vfwmmacc.vv (W=2)*
+12+^| *`vfwmmacc.vv` (`W`=2)*
 
-| vfwmmacc | 8  | 4  | 0 | E2M1  | 0 | E2M1  | 0 | E4M3  | Zvvofp4ofp8mm | Zvvxofp4ofp8mm  | Zvvxnofp4ofp8mm
-| vfwmmacc | 8  | 4  | 0 | E2M1  | 0 | E2M1  | 1 | E5M2  | Zvvofp4ofp8mm | Zvvxofp4ofp8mm  | Zvvxnofp4ofp8mm
-| vfwmmacc | 8  | 4  | 1 | —     | 1 | —     | × | —     | _reserved_     | —                 | —
-| vfwmmacc | 16 | 8  | 0 | E4M3  | 0 | E4M3  | 0 | FP16  | Zvvofp8fp16mm    | Zvvxofp8fp16mm     | Zvvxnofp8fp16mm
-| vfwmmacc | 16 | 8  | 0 | E4M3  | 0 | E4M3  | 1 | BF16  | Zvvofp8bf16mm | Zvvxofp8bf16mm  | Zvvxnofp8bf16mm
-| vfwmmacc | 16 | 8  | 1 | E5M2  | 1 | E5M2  | 0 | FP16  | Zvvofp8fp16mm    | Zvvxofp8fp16mm     | Zvvxnofp8fp16mm
-| vfwmmacc | 16 | 8  | 1 | E5M2  | 1 | E5M2  | 1 | BF16  | Zvvofp8bf16mm | Zvvxofp8bf16mm  | Zvvxnofp8bf16mm
-| vfwmmacc | 16 | 8  | 0 | E4M3  | 1 | E5M2  | 0 | FP16  | Zvvofp8fp16mm    | Zvvxofp8fp16mm     | Zvvxnofp8fp16mm
-| vfwmmacc | 16 | 8  | 0 | E4M3  | 1 | E5M2  | 1 | BF16  | Zvvofp8bf16mm | Zvvxofp8bf16mm  | Zvvxnofp8bf16mm
-| vfwmmacc | 16 | 8  | 1 | E5M2  | 0 | E4M3  | 0 | FP16  | Zvvofp8fp16mm    | Zvvxofp8fp16mm     | Zvvxnofp8fp16mm
-| vfwmmacc | 16 | 8  | 1 | E5M2  | 0 | E4M3  | 1 | BF16  | Zvvofp8bf16mm | Zvvxofp8bf16mm  | Zvvxnofp8bf16mm
-| vfwmmacc | 32 | 16 | 0 | FP16  | 0 | FP16  | 0 | FP32  | Zvvfp16fp32mm       | —                 | —
-| vfwmmacc | 32 | 16 | 0 | FP16  | 0 | FP16  | 1 | —     | _reserved_     | —                 | —
-| vfwmmacc | 32 | 16 | 1 | BF16  | 1 | BF16  | 0 | FP32  | Zvvbf16fp32mm    | —                 | —
-| vfwmmacc | 32 | 16 | 1 | BF16  | 1 | BF16  | 1 | —     | _reserved_     | —                 | —
-| vfwmmacc | 32 | 16 | 0 | FP16  | 1 | BF16  | 0 | FP32  | Zvvfp16fp32mm, Zvvbf16fp32mm | —         | —
-| vfwmmacc | 32 | 16 | 1 | BF16  | 0 | FP16  | 0 | FP32  | Zvvfp16fp32mm, Zvvbf16fp32mm | —         | —
-| vfwmmacc | 64 | 32 | 0 | FP32  | 0 | FP32  | 0 | FP64  | Zvvfp32fp64mm       | —                 | —
-| vfwmmacc | 64 | 32 | 0 | FP32  | 0 | FP32  | 1 | —     | _reserved_     | —                 | —
-| vfwmmacc | 64 | 32 | 1 | —     | × | —     | × | —     | _reserved_     | —                 | —
-| vfwmmacc | 64 | 32 | × | —     | 1 | —     | × | —     | _reserved_     | —                 | —
+| `vfwmmacc` | 8  | 4  | 0 | E2M1  | 0 | E2M1  | 0 | E4M3  | Zvvofp4ofp8mm | Zvvxofp4ofp8mm  | Zvvxnofp4ofp8mm
+| `vfwmmacc` | 8  | 4  | 0 | E2M1  | 0 | E2M1  | 1 | E5M2  | Zvvofp4ofp8mm | Zvvxofp4ofp8mm  | Zvvxnofp4ofp8mm
+| `vfwmmacc` | 8  | 4  | 1 | —     | 1 | —     | × | —     | _reserved_     | —                 | —
+| `vfwmmacc` | 16 | 8  | 0 | E4M3  | 0 | E4M3  | 0 | FP16  | Zvvofp8fp16mm    | Zvvxofp8fp16mm     | Zvvxnofp8fp16mm
+| `vfwmmacc` | 16 | 8  | 0 | E4M3  | 0 | E4M3  | 1 | BF16  | Zvvofp8bf16mm | Zvvxofp8bf16mm  | Zvvxnofp8bf16mm
+| `vfwmmacc` | 16 | 8  | 1 | E5M2  | 1 | E5M2  | 0 | FP16  | Zvvofp8fp16mm    | Zvvxofp8fp16mm     | Zvvxnofp8fp16mm
+| `vfwmmacc` | 16 | 8  | 1 | E5M2  | 1 | E5M2  | 1 | BF16  | Zvvofp8bf16mm | Zvvxofp8bf16mm  | Zvvxnofp8bf16mm
+| `vfwmmacc` | 16 | 8  | 0 | E4M3  | 1 | E5M2  | 0 | FP16  | Zvvofp8fp16mm    | Zvvxofp8fp16mm     | Zvvxnofp8fp16mm
+| `vfwmmacc` | 16 | 8  | 0 | E4M3  | 1 | E5M2  | 1 | BF16  | Zvvofp8bf16mm | Zvvxofp8bf16mm  | Zvvxnofp8bf16mm
+| `vfwmmacc` | 16 | 8  | 1 | E5M2  | 0 | E4M3  | 0 | FP16  | Zvvofp8fp16mm    | Zvvxofp8fp16mm     | Zvvxnofp8fp16mm
+| `vfwmmacc` | 16 | 8  | 1 | E5M2  | 0 | E4M3  | 1 | BF16  | Zvvofp8bf16mm | Zvvxofp8bf16mm  | Zvvxnofp8bf16mm
+| `vfwmmacc` | 32 | 16 | 0 | FP16  | 0 | FP16  | 0 | FP32  | Zvvfp16fp32mm       | —                 | —
+| `vfwmmacc` | 32 | 16 | 0 | FP16  | 0 | FP16  | 1 | —     | _reserved_     | —                 | —
+| `vfwmmacc` | 32 | 16 | 1 | BF16  | 1 | BF16  | 0 | FP32  | Zvvbf16fp32mm    | —                 | —
+| `vfwmmacc` | 32 | 16 | 1 | BF16  | 1 | BF16  | 1 | —     | _reserved_     | —                 | —
+| `vfwmmacc` | 32 | 16 | 0 | FP16  | 1 | BF16  | 0 | FP32  | Zvvfp16fp32mm, Zvvbf16fp32mm | —         | —
+| `vfwmmacc` | 32 | 16 | 1 | BF16  | 0 | FP16  | 0 | FP32  | Zvvfp16fp32mm, Zvvbf16fp32mm | —         | —
+| `vfwmmacc` | 64 | 32 | 0 | FP32  | 0 | FP32  | 0 | FP64  | Zvvfp32fp64mm       | —                 | —
+| `vfwmmacc` | 64 | 32 | 0 | FP32  | 0 | FP32  | 1 | —     | _reserved_     | —                 | —
+| `vfwmmacc` | 64 | 32 | 1 | —     | × | —     | × | —     | _reserved_     | —                 | —
+| `vfwmmacc` | 64 | 32 | × | —     | 1 | —     | × | —     | _reserved_     | —                 | —
 
-12+^e| *vfqmmacc.vv (W=4)*
+12+^| *`vfqmmacc.vv` (`W`=4)*
 
-| vfqmmacc | 8  | 2 | × | —    | × | —     | × | —     | _reserved_      | —                 | —
-| vfqmmacc | 16 | 4  | 0 | E2M1 | 0 | E2M1  | 0 | FP16  | Zvvofp4fp16mm    | Zvvxofp4fp16mm     | Zvvxnofp4fp16mm
-| vfqmmacc | 16 | 4  | 0 | E2M1 | 0 | E2M1  | 1 | BF16  | Zvvofp4bf16mm | Zvvxofp4bf16mm  | Zvvxnofp4bf16mm
-| vfqmmacc | 16 | 4  | 1 | —    | 1 | —     | × | —     | _reserved_     | —                | —
-| vfqmmacc | 32 | 8  | 0 | E4M3 | 0 | E4M3  | 0 | FP32  | Zvvofp8fp32mm    | Zvvxofp8fp32mm     | Zvvxnofp8fp32mm
-| vfqmmacc | 32 | 8  | 0 | E4M3 | 0 | E4M3  | 1 | —     | _reserved_     | —                 | —
-| vfqmmacc | 32 | 8  | 1 | E5M2 | 1 | E5M2  | 0 | FP32  | Zvvofp8fp32mm    | Zvvxofp8fp32mm     | Zvvxnofp8fp32mm
-| vfqmmacc | 32 | 8  | 1 | E5M2 | 1 | E5M2  | 1 | —     | _reserved_     | —                 | —
-| vfqmmacc | 32 | 8  | 0 | E4M3 | 1 | E5M2  | 0 | FP32  | Zvvofp8fp32mm    | Zvvxofp8fp32mm     | Zvvxnofp8fp32mm
-| vfqmmacc | 32 | 8  | 1 | E5M2 | 0 | E4M3  | 0 | FP32  | Zvvofp8fp32mm    | Zvvxofp8fp32mm     | Zvvxnofp8fp32mm
-| vfqmmacc | 64 | 16 | 0 | FP16 | 0 | FP16  | 0 | FP64  | Zvvfp16fp64mm       | —                 | —
-| vfqmmacc | 64 | 16 | 0 | FP16 | 0 | FP16  | 1 | —     | _reserved_     | —                 | —
-| vfqmmacc | 64 | 16 | 1 | BF16 | 1 | BF16  | 0 | FP64  | Zvvbf16fp64mm    | —                 | —
-| vfqmmacc | 64 | 16 | 1 | BF16 | 1 | BF16  | 1 | —     | _reserved_     | —                 | —
-| vfqmmacc | 64 | 16 | 0 | FP16 | 1 | BF16  | 0 | FP64  | Zvvfp16fp64mm, Zvvbf16fp64mm | —         | —
-| vfqmmacc | 64 | 16 | 1 | BF16 | 0 | FP16  | 0 | FP64  | Zvvfp16fp64mm, Zvvbf16fp64mm | —         | —
+| `vfqmmacc` | 8  | 2 | × | —    | × | —     | × | —     | _reserved_      | —                 | —
+| `vfqmmacc` | 16 | 4  | 0 | E2M1 | 0 | E2M1  | 0 | FP16  | Zvvofp4fp16mm    | Zvvxofp4fp16mm     | Zvvxnofp4fp16mm
+| `vfqmmacc` | 16 | 4  | 0 | E2M1 | 0 | E2M1  | 1 | BF16  | Zvvofp4bf16mm | Zvvxofp4bf16mm  | Zvvxnofp4bf16mm
+| `vfqmmacc` | 16 | 4  | 1 | —    | 1 | —     | × | —     | _reserved_     | —                | —
+| `vfqmmacc` | 32 | 8  | 0 | E4M3 | 0 | E4M3  | 0 | FP32  | Zvvofp8fp32mm    | Zvvxofp8fp32mm     | Zvvxnofp8fp32mm
+| `vfqmmacc` | 32 | 8  | 0 | E4M3 | 0 | E4M3  | 1 | —     | _reserved_     | —                 | —
+| `vfqmmacc` | 32 | 8  | 1 | E5M2 | 1 | E5M2  | 0 | FP32  | Zvvofp8fp32mm    | Zvvxofp8fp32mm     | Zvvxnofp8fp32mm
+| `vfqmmacc` | 32 | 8  | 1 | E5M2 | 1 | E5M2  | 1 | —     | _reserved_     | —                 | —
+| `vfqmmacc` | 32 | 8  | 0 | E4M3 | 1 | E5M2  | 0 | FP32  | Zvvofp8fp32mm    | Zvvxofp8fp32mm     | Zvvxnofp8fp32mm
+| `vfqmmacc` | 32 | 8  | 1 | E5M2 | 0 | E4M3  | 0 | FP32  | Zvvofp8fp32mm    | Zvvxofp8fp32mm     | Zvvxnofp8fp32mm
+| `vfqmmacc` | 64 | 16 | 0 | FP16 | 0 | FP16  | 0 | FP64  | Zvvfp16fp64mm       | —                 | —
+| `vfqmmacc` | 64 | 16 | 0 | FP16 | 0 | FP16  | 1 | —     | _reserved_     | —                 | —
+| `vfqmmacc` | 64 | 16 | 1 | BF16 | 1 | BF16  | 0 | FP64  | Zvvbf16fp64mm    | —                 | —
+| `vfqmmacc` | 64 | 16 | 1 | BF16 | 1 | BF16  | 1 | —     | _reserved_     | —                 | —
+| `vfqmmacc` | 64 | 16 | 0 | FP16 | 1 | BF16  | 0 | FP64  | Zvvfp16fp64mm, Zvvbf16fp64mm | —         | —
+| `vfqmmacc` | 64 | 16 | 1 | BF16 | 0 | FP16  | 0 | FP64  | Zvvfp16fp64mm, Zvvbf16fp64mm | —         | —
 
-12+^e| *vf8wmmacc.vv (W=8)*
+12+^| *`vf8wmmacc.vv` (`W`=8)*
 
-| vf8wmmacc | 8  | 1 | × | —    | × | —     | × | —     | _reserved_      | —                 | —
-| vf8wmmacc | 16 | 2 | × | —    | × | —     | × | —     | _reserved_      | —                 | —
-| vf8wmmacc | 32 | 4  | 0 | E2M1 | 0 | E2M1  | 0 | FP32  | Zvvofp4fp32mm    | Zvvxofp4fp32mm     | Zvvxnofp4fp32mm
-| vf8wmmacc | 32 | 4  | 0 | E2M1 | 0 | E2M1  | 1 | —     | _reserved_     | —                 | —
-| vf8wmmacc | 32 | 4  | 1 | —    | 1 | —     | × | —     | _reserved_     | —                 | —
-| vf8wmmacc | 64 | 8  | 0 | E4M3 | 0 | E4M3  | 0 | FP64  | Zvvofp8fp64mm    | Zvvxofp8fp64mm     | Zvvxnofp8fp64mm
-| vf8wmmacc | 64 | 8  | 0 | E4M3 | 0 | E4M3  | 1 | —     | _reserved_     | —                 | —
-| vf8wmmacc | 64 | 8  | 1 | E5M2 | 1 | E5M2  | 0 | FP64  | Zvvofp8fp64mm    | Zvvxofp8fp64mm     | Zvvxnofp8fp64mm
-| vf8wmmacc | 64 | 8  | 1 | E5M2 | 1 | E5M2  | 1 | —     | _reserved_     | —                 | —
-| vf8wmmacc | 64 | 8  | 0 | E4M3 | 1 | E5M2  | 0 | FP64  | Zvvofp8fp64mm    | Zvvxofp8fp64mm     | Zvvxnofp8fp64mm
-| vf8wmmacc | 64 | 8  | 1 | E5M2 | 0 | E4M3  | 0 | FP64  | Zvvofp8fp64mm    | Zvvxofp8fp64mm     | Zvvxnofp8fp64mm
+| `vf8wmmacc` | 8  | 1 | × | —    | × | —     | × | —     | _reserved_      | —                 | —
+| `vf8wmmacc` | 16 | 2 | × | —    | × | —     | × | —     | _reserved_      | —                 | —
+| `vf8wmmacc` | 32 | 4  | 0 | E2M1 | 0 | E2M1  | 0 | FP32  | Zvvofp4fp32mm    | Zvvxofp4fp32mm     | Zvvxnofp4fp32mm
+| `vf8wmmacc` | 32 | 4  | 0 | E2M1 | 0 | E2M1  | 1 | —     | _reserved_     | —                 | —
+| `vf8wmmacc` | 32 | 4  | 1 | —    | 1 | —     | × | —     | _reserved_     | —                 | —
+| `vf8wmmacc` | 64 | 8  | 0 | E4M3 | 0 | E4M3  | 0 | FP64  | Zvvofp8fp64mm    | Zvvxofp8fp64mm     | Zvvxnofp8fp64mm
+| `vf8wmmacc` | 64 | 8  | 0 | E4M3 | 0 | E4M3  | 1 | —     | _reserved_     | —                 | —
+| `vf8wmmacc` | 64 | 8  | 1 | E5M2 | 1 | E5M2  | 0 | FP64  | Zvvofp8fp64mm    | Zvvxofp8fp64mm     | Zvvxnofp8fp64mm
+| `vf8wmmacc` | 64 | 8  | 1 | E5M2 | 1 | E5M2  | 1 | —     | _reserved_     | —                 | —
+| `vf8wmmacc` | 64 | 8  | 0 | E4M3 | 1 | E5M2  | 0 | FP64  | Zvvofp8fp64mm    | Zvvxofp8fp64mm     | Zvvxnofp8fp64mm
+| `vf8wmmacc` | 64 | 8  | 1 | E5M2 | 0 | E4M3  | 0 | FP64  | Zvvofp8fp64mm    | Zvvxofp8fp64mm     | Zvvxnofp8fp64mm
 |===
 
 ==== Integer encoding map
@@ -8900,74 +8900,74 @@ ordinary integer row and have no effect on its legality when `vm=1`
 .Integer multiply-accumulate encoding map
 [cols="2,1,1,1,2,1,2,2,2", options="header"]
 |===
-| Instruction | SEW | EEW | altfmt_A | Input A | altfmt_B | Input B | C Type | Extension
+| Instruction | `SEW` | `EEW` | `altfmt_A` | Input A | `altfmt_B` | Input B | C Type | Extension
 
-9+^e| *vmmacc.vv (W=1)*
+9+^| *`vmmacc.vv` (`W`=1)*
 
-| vmmacc    | 8  | 8  | 0 | Int8   | 0 | Int8   | Int8  | Zvvi8mm
-| vmmacc    | 8  | 8  | 0 | Int8   | 1 | UInt8  | Int8  | Zvvi8mm
-| vmmacc    | 8  | 8  | 1 | UInt8  | 0 | Int8   | Int8  | Zvvi8mm
-| vmmacc    | 8  | 8  | 1 | UInt8  | 1 | UInt8  | Int8  | Zvvi8mm
-| vmmacc    | 16 | 16 | 0 | Int16  | 0 | Int16  | Int16 | Zvvi16mm
-| vmmacc    | 16 | 16 | 0 | Int16  | 1 | UInt16 | Int16 | Zvvi16mm
-| vmmacc    | 16 | 16 | 1 | UInt16 | 0 | Int16  | Int16 | Zvvi16mm
-| vmmacc    | 16 | 16 | 1 | UInt16 | 1 | UInt16 | Int16 | Zvvi16mm
-| vmmacc    | 32 | 32 | 0 | Int32  | 0 | Int32  | Int32 | Zvvi32mm
-| vmmacc    | 32 | 32 | 0 | Int32  | 1 | UInt32 | Int32 | Zvvi32mm
-| vmmacc    | 32 | 32 | 1 | UInt32 | 0 | Int32  | Int32 | Zvvi32mm
-| vmmacc    | 32 | 32 | 1 | UInt32 | 1 | UInt32 | Int32 | Zvvi32mm
-| vmmacc    | 64 | 64 | 0 | Int64  | 0 | Int64  | Int64 | Zvvi64mm
-| vmmacc    | 64 | 64 | 0 | Int64  | 1 | UInt64 | Int64 | Zvvi64mm
-| vmmacc    | 64 | 64 | 1 | UInt64 | 0 | Int64  | Int64 | Zvvi64mm
-| vmmacc    | 64 | 64 | 1 | UInt64 | 1 | UInt64 | Int64 | Zvvi64mm
+| `vmmacc`    | 8  | 8  | 0 | Int8   | 0 | Int8   | Int8  | Zvvi8mm
+| `vmmacc`    | 8  | 8  | 0 | Int8   | 1 | UInt8  | Int8  | Zvvi8mm
+| `vmmacc`    | 8  | 8  | 1 | UInt8  | 0 | Int8   | Int8  | Zvvi8mm
+| `vmmacc`    | 8  | 8  | 1 | UInt8  | 1 | UInt8  | Int8  | Zvvi8mm
+| `vmmacc`    | 16 | 16 | 0 | Int16  | 0 | Int16  | Int16 | Zvvi16mm
+| `vmmacc`    | 16 | 16 | 0 | Int16  | 1 | UInt16 | Int16 | Zvvi16mm
+| `vmmacc`    | 16 | 16 | 1 | UInt16 | 0 | Int16  | Int16 | Zvvi16mm
+| `vmmacc`    | 16 | 16 | 1 | UInt16 | 1 | UInt16 | Int16 | Zvvi16mm
+| `vmmacc`    | 32 | 32 | 0 | Int32  | 0 | Int32  | Int32 | Zvvi32mm
+| `vmmacc`    | 32 | 32 | 0 | Int32  | 1 | UInt32 | Int32 | Zvvi32mm
+| `vmmacc`    | 32 | 32 | 1 | UInt32 | 0 | Int32  | Int32 | Zvvi32mm
+| `vmmacc`    | 32 | 32 | 1 | UInt32 | 1 | UInt32 | Int32 | Zvvi32mm
+| `vmmacc`    | 64 | 64 | 0 | Int64  | 0 | Int64  | Int64 | Zvvi64mm
+| `vmmacc`    | 64 | 64 | 0 | Int64  | 1 | UInt64 | Int64 | Zvvi64mm
+| `vmmacc`    | 64 | 64 | 1 | UInt64 | 0 | Int64  | Int64 | Zvvi64mm
+| `vmmacc`    | 64 | 64 | 1 | UInt64 | 1 | UInt64 | Int64 | Zvvi64mm
 
-9+^e| *vwmmacc.vv (W=2)*
+9+^| *`vwmmacc.vv` (`W`=2)*
 
-| vwmmacc   | 8  | 4  | 0 | Int4   | 0 | Int4   | Int8  | Zvvi4i8mm
-| vwmmacc   | 8  | 4  | 0 | Int4   | 1 | UInt4  | Int8  | Zvvi4i8mm
-| vwmmacc   | 8  | 4  | 1 | UInt4  | 0 | Int4   | Int8  | Zvvi4i8mm
-| vwmmacc   | 8  | 4  | 1 | UInt4  | 1 | UInt4  | Int8  | Zvvi4i8mm
-| vwmmacc   | 16 | 8  | 0 | Int8   | 0 | Int8   | Int16 | Zvvi8i16mm
-| vwmmacc   | 16 | 8  | 0 | Int8   | 1 | UInt8  | Int16 | Zvvi8i16mm
-| vwmmacc   | 16 | 8  | 1 | UInt8  | 0 | Int8   | Int16 | Zvvi8i16mm
-| vwmmacc   | 16 | 8  | 1 | UInt8  | 1 | UInt8  | Int16 | Zvvi8i16mm
-| vwmmacc   | 32 | 16 | 0 | Int16  | 0 | Int16  | Int32 | Zvvi16i32mm
-| vwmmacc   | 32 | 16 | 0 | Int16  | 1 | UInt16 | Int32 | Zvvi16i32mm
-| vwmmacc   | 32 | 16 | 1 | UInt16 | 0 | Int16  | Int32 | Zvvi16i32mm
-| vwmmacc   | 32 | 16 | 1 | UInt16 | 1 | UInt16 | Int32 | Zvvi16i32mm
-| vwmmacc   | 64 | 32 | 0 | Int32  | 0 | Int32  | Int64 | Zvvi32i64mm
-| vwmmacc   | 64 | 32 | 0 | Int32  | 1 | UInt32 | Int64 | Zvvi32i64mm
-| vwmmacc   | 64 | 32 | 1 | UInt32 | 0 | Int32  | Int64 | Zvvi32i64mm
-| vwmmacc   | 64 | 32 | 1 | UInt32 | 1 | UInt32 | Int64 | Zvvi32i64mm
+| `vwmmacc`   | 8  | 4  | 0 | Int4   | 0 | Int4   | Int8  | Zvvi4i8mm
+| `vwmmacc`   | 8  | 4  | 0 | Int4   | 1 | UInt4  | Int8  | Zvvi4i8mm
+| `vwmmacc`   | 8  | 4  | 1 | UInt4  | 0 | Int4   | Int8  | Zvvi4i8mm
+| `vwmmacc`   | 8  | 4  | 1 | UInt4  | 1 | UInt4  | Int8  | Zvvi4i8mm
+| `vwmmacc`   | 16 | 8  | 0 | Int8   | 0 | Int8   | Int16 | Zvvi8i16mm
+| `vwmmacc`   | 16 | 8  | 0 | Int8   | 1 | UInt8  | Int16 | Zvvi8i16mm
+| `vwmmacc`   | 16 | 8  | 1 | UInt8  | 0 | Int8   | Int16 | Zvvi8i16mm
+| `vwmmacc`   | 16 | 8  | 1 | UInt8  | 1 | UInt8  | Int16 | Zvvi8i16mm
+| `vwmmacc`   | 32 | 16 | 0 | Int16  | 0 | Int16  | Int32 | Zvvi16i32mm
+| `vwmmacc`   | 32 | 16 | 0 | Int16  | 1 | UInt16 | Int32 | Zvvi16i32mm
+| `vwmmacc`   | 32 | 16 | 1 | UInt16 | 0 | Int16  | Int32 | Zvvi16i32mm
+| `vwmmacc`   | 32 | 16 | 1 | UInt16 | 1 | UInt16 | Int32 | Zvvi16i32mm
+| `vwmmacc`   | 64 | 32 | 0 | Int32  | 0 | Int32  | Int64 | Zvvi32i64mm
+| `vwmmacc`   | 64 | 32 | 0 | Int32  | 1 | UInt32 | Int64 | Zvvi32i64mm
+| `vwmmacc`   | 64 | 32 | 1 | UInt32 | 0 | Int32  | Int64 | Zvvi32i64mm
+| `vwmmacc`   | 64 | 32 | 1 | UInt32 | 1 | UInt32 | Int64 | Zvvi32i64mm
 
-9+^e| *vqmmacc.vv (W=4)*
+9+^| *`vqmmacc.vv` (`W`=4)*
 
-| vqmmacc  | 8  | 2  | × | —     | × | —      | —     | _reserved_
-| vqmmacc  | 16 | 4  | 0 | Int4   | 0 | Int4   | Int16 | Zvvi4i16mm
-| vqmmacc  | 16 | 4  | 0 | Int4   | 1 | UInt4  | Int16 | Zvvi4i16mm
-| vqmmacc  | 16 | 4  | 1 | UInt4  | 0 | Int4   | Int16 | Zvvi4i16mm
-| vqmmacc  | 16 | 4  | 1 | UInt4  | 1 | UInt4  | Int16 | Zvvi4i16mm
-| vqmmacc  | 32 | 8  | 0 | Int8   | 0 | Int8   | Int32 | Zvvi8i32mm
-| vqmmacc  | 32 | 8  | 0 | Int8   | 1 | UInt8  | Int32 | Zvvi8i32mm
-| vqmmacc  | 32 | 8  | 1 | UInt8  | 0 | Int8   | Int32 | Zvvi8i32mm
-| vqmmacc  | 32 | 8  | 1 | UInt8  | 1 | UInt8  | Int32 | Zvvi8i32mm
-| vqmmacc  | 64 | 16 | 0 | Int16  | 0 | Int16  | Int64 | Zvvi16i64mm
-| vqmmacc  | 64 | 16 | 0 | Int16  | 1 | UInt16 | Int64 | Zvvi16i64mm
-| vqmmacc  | 64 | 16 | 1 | UInt16 | 0 | Int16  | Int64 | Zvvi16i64mm
-| vqmmacc  | 64 | 16 | 1 | UInt16 | 1 | UInt16 | Int64 | Zvvi16i64mm
+| `vqmmacc`  | 8  | 2  | × | —     | × | —      | —     | _reserved_
+| `vqmmacc`  | 16 | 4  | 0 | Int4   | 0 | Int4   | Int16 | Zvvi4i16mm
+| `vqmmacc`  | 16 | 4  | 0 | Int4   | 1 | UInt4  | Int16 | Zvvi4i16mm
+| `vqmmacc`  | 16 | 4  | 1 | UInt4  | 0 | Int4   | Int16 | Zvvi4i16mm
+| `vqmmacc`  | 16 | 4  | 1 | UInt4  | 1 | UInt4  | Int16 | Zvvi4i16mm
+| `vqmmacc`  | 32 | 8  | 0 | Int8   | 0 | Int8   | Int32 | Zvvi8i32mm
+| `vqmmacc`  | 32 | 8  | 0 | Int8   | 1 | UInt8  | Int32 | Zvvi8i32mm
+| `vqmmacc`  | 32 | 8  | 1 | UInt8  | 0 | Int8   | Int32 | Zvvi8i32mm
+| `vqmmacc`  | 32 | 8  | 1 | UInt8  | 1 | UInt8  | Int32 | Zvvi8i32mm
+| `vqmmacc`  | 64 | 16 | 0 | Int16  | 0 | Int16  | Int64 | Zvvi16i64mm
+| `vqmmacc`  | 64 | 16 | 0 | Int16  | 1 | UInt16 | Int64 | Zvvi16i64mm
+| `vqmmacc`  | 64 | 16 | 1 | UInt16 | 0 | Int16  | Int64 | Zvvi16i64mm
+| `vqmmacc`  | 64 | 16 | 1 | UInt16 | 1 | UInt16 | Int64 | Zvvi16i64mm
 
-9+^e| *v8wmmacc.vv (W=8)*
+9+^| *`v8wmmacc.vv` (`W`=8)*
 
-| v8wmmacc  | 8  | 1  | × | —     | × | —      | —     | _reserved_
-| v8wmmacc  | 16 | 2  | × | —     | × | —      | —     | _reserved_
-| v8wmmacc  | 32 | 4  | 0 | Int4   | 0 | Int4   | Int32 | Zvvi4i32mm
-| v8wmmacc  | 32 | 4  | 0 | Int4   | 1 | UInt4  | Int32 | Zvvi4i32mm
-| v8wmmacc  | 32 | 4  | 1 | UInt4  | 0 | Int4   | Int32 | Zvvi4i32mm
-| v8wmmacc  | 32 | 4  | 1 | UInt4  | 1 | UInt4  | Int32 | Zvvi4i32mm
-| v8wmmacc  | 64 | 8  | 0 | Int8   | 0 | Int8   | Int64 | Zvvi8i64mm
-| v8wmmacc  | 64 | 8  | 0 | Int8   | 1 | UInt8  | Int64 | Zvvi8i64mm
-| v8wmmacc  | 64 | 8  | 1 | UInt8  | 0 | Int8   | Int64 | Zvvi8i64mm
-| v8wmmacc  | 64 | 8  | 1 | UInt8  | 1 | UInt8  | Int64 | Zvvi8i64mm
+| `v8wmmacc`  | 8  | 1  | × | —     | × | —      | —     | _reserved_
+| `v8wmmacc`  | 16 | 2  | × | —     | × | —      | —     | _reserved_
+| `v8wmmacc`  | 32 | 4  | 0 | Int4   | 0 | Int4   | Int32 | Zvvi4i32mm
+| `v8wmmacc`  | 32 | 4  | 0 | Int4   | 1 | UInt4  | Int32 | Zvvi4i32mm
+| `v8wmmacc`  | 32 | 4  | 1 | UInt4  | 0 | Int4   | Int32 | Zvvi4i32mm
+| `v8wmmacc`  | 32 | 4  | 1 | UInt4  | 1 | UInt4  | Int32 | Zvvi4i32mm
+| `v8wmmacc`  | 64 | 8  | 0 | Int8   | 0 | Int8   | Int64 | Zvvi8i64mm
+| `v8wmmacc`  | 64 | 8  | 0 | Int8   | 1 | UInt8  | Int64 | Zvvi8i64mm
+| `v8wmmacc`  | 64 | 8  | 1 | UInt8  | 0 | Int8   | Int64 | Zvvi8i64mm
+| `v8wmmacc`  | 64 | 8  | 1 | UInt8  | 1 | UInt8  | Int64 | Zvvi8i64mm
 |===
 
 
@@ -8995,52 +8995,52 @@ raises an illegal-instruction exception.
 .Integer MX multiply-accumulate encoding map (`vm=0`)
 [cols="2,1,1,1,2,1,2,1,2,2,2", options="header"]
 |===
-| Instruction | SEW | EEW | altfmt_A | Input A | altfmt_B | Input B | altfmt | C Type | MX BS=32 | MX BS=16
+| Instruction | `SEW` | `EEW` | `altfmt_A` | Input A | `altfmt_B` | Input B | `altfmt` | C Type | MX `BS`=32 | MX `BS`=16
 
-11+^e| *vfwimmacc.vv (W=2, vm=0 of vwmmacc opcode)*
+11+^| *`vfwimmacc.vv` (`W`=2, `vm`=0 of `vwmmacc` opcode)*
 
-| vfwimmacc | 8  | 4  | × | —     | × | —     | × | —     | _reserved_      | _reserved_
-| vfwimmacc | 16 | 8  | 0 | Int8  | 0 | Int8  | 0 | FP16  | Zvvxi8fp16mm     | Zvvxni8fp16mm
-| vfwimmacc | 16 | 8  | 0 | Int8  | 1 | UInt8 | 0 | FP16  | _reserved_      | _reserved_
-| vfwimmacc | 16 | 8  | 1 | UInt8 | 0 | Int8  | 0 | FP16  | _reserved_      | _reserved_
-| vfwimmacc | 16 | 8  | 1 | UInt8 | 1 | UInt8 | 0 | FP16  | _reserved_      | _reserved_
-| vfwimmacc | 16 | 8  | 0 | Int8  | 0 | Int8  | 1 | BF16  | Zvvxi8bf16mm  | Zvvxni8bf16mm
-| vfwimmacc | 16 | 8  | 0 | Int8  | 1 | UInt8 | 1 | BF16  | _reserved_      | _reserved_
-| vfwimmacc | 16 | 8  | 1 | UInt8 | 0 | Int8  | 1 | BF16  | _reserved_      | _reserved_
-| vfwimmacc | 16 | 8  | 1 | UInt8 | 1 | UInt8 | 1 | BF16  | _reserved_      | _reserved_
-| vfwimmacc | 32 | 16 | × | —     | × | —     | × | —     | _reserved_      | _reserved_
-| vfwimmacc | 64 | 32 | × | —     | × | —     | × | —     | _reserved_      | _reserved_
+| `vfwimmacc` | 8  | 4  | × | —     | × | —     | × | —     | _reserved_      | _reserved_
+| `vfwimmacc` | 16 | 8  | 0 | Int8  | 0 | Int8  | 0 | FP16  | Zvvxi8fp16mm     | Zvvxni8fp16mm
+| `vfwimmacc` | 16 | 8  | 0 | Int8  | 1 | UInt8 | 0 | FP16  | _reserved_      | _reserved_
+| `vfwimmacc` | 16 | 8  | 1 | UInt8 | 0 | Int8  | 0 | FP16  | _reserved_      | _reserved_
+| `vfwimmacc` | 16 | 8  | 1 | UInt8 | 1 | UInt8 | 0 | FP16  | _reserved_      | _reserved_
+| `vfwimmacc` | 16 | 8  | 0 | Int8  | 0 | Int8  | 1 | BF16  | Zvvxi8bf16mm  | Zvvxni8bf16mm
+| `vfwimmacc` | 16 | 8  | 0 | Int8  | 1 | UInt8 | 1 | BF16  | _reserved_      | _reserved_
+| `vfwimmacc` | 16 | 8  | 1 | UInt8 | 0 | Int8  | 1 | BF16  | _reserved_      | _reserved_
+| `vfwimmacc` | 16 | 8  | 1 | UInt8 | 1 | UInt8 | 1 | BF16  | _reserved_      | _reserved_
+| `vfwimmacc` | 32 | 16 | × | —     | × | —     | × | —     | _reserved_      | _reserved_
+| `vfwimmacc` | 64 | 32 | × | —     | × | —     | × | —     | _reserved_      | _reserved_
 
-11+^e| *vfqimmacc.vv (W=4, vm=0 of vqmmacc opcode)*
+11+^| *`vfqimmacc.vv` (`W`=4, `vm`=0 of `vqmmacc` opcode)*
 
-| vfqimmacc | 8  | 2  | × | —     | × | —     | × | —     | _reserved_      | _reserved_
-| vfqimmacc | 16 | 4  | 0 | Int4  | 0 | Int4  | 0 | FP16  | Zvvxi4fp16mm     | Zvvxni4fp16mm
-| vfqimmacc | 16 | 4  | 0 | Int4  | 1 | UInt4 | 0 | FP16  | _reserved_      | _reserved_
-| vfqimmacc | 16 | 4  | 1 | UInt4 | 0 | Int4  | 0 | FP16  | _reserved_      | _reserved_
-| vfqimmacc | 16 | 4  | 1 | UInt4 | 1 | UInt4 | 0 | FP16  | _reserved_      | _reserved_
-| vfqimmacc | 16 | 4  | 0 | Int4  | 0 | Int4  | 1 | BF16  | Zvvxi4bf16mm  | Zvvxni4bf16mm
-| vfqimmacc | 16 | 4  | 0 | Int4  | 1 | UInt4 | 1 | BF16  | _reserved_      | _reserved_
-| vfqimmacc | 16 | 4  | 1 | UInt4 | 0 | Int4  | 1 | BF16  | _reserved_      | _reserved_
-| vfqimmacc | 16 | 4  | 1 | UInt4 | 1 | UInt4 | 1 | BF16  | _reserved_      | _reserved_
-| vfqimmacc | 32 | 8  | 0 | Int8  | 0 | Int8  | 0 | FP32  | Zvvxi8fp32mm     | Zvvxni8fp32mm
-| vfqimmacc | 32 | 8  | 0 | Int8  | 1 | UInt8 | 0 | FP32  | _reserved_      | _reserved_
-| vfqimmacc | 32 | 8  | 1 | UInt8 | 0 | Int8  | 0 | FP32  | _reserved_      | _reserved_
-| vfqimmacc | 32 | 8  | 1 | UInt8 | 1 | UInt8 | 0 | FP32  | _reserved_      | _reserved_
-| vfqimmacc | 32 | 8  | × | —     | × | —     | 1 | —     | _reserved_      | _reserved_
-| vfqimmacc | 64 | 16 | × | —     | × | —     | × | —     | _reserved_      | _reserved_
+| `vfqimmacc` | 8  | 2  | × | —     | × | —     | × | —     | _reserved_      | _reserved_
+| `vfqimmacc` | 16 | 4  | 0 | Int4  | 0 | Int4  | 0 | FP16  | Zvvxi4fp16mm     | Zvvxni4fp16mm
+| `vfqimmacc` | 16 | 4  | 0 | Int4  | 1 | UInt4 | 0 | FP16  | _reserved_      | _reserved_
+| `vfqimmacc` | 16 | 4  | 1 | UInt4 | 0 | Int4  | 0 | FP16  | _reserved_      | _reserved_
+| `vfqimmacc` | 16 | 4  | 1 | UInt4 | 1 | UInt4 | 0 | FP16  | _reserved_      | _reserved_
+| `vfqimmacc` | 16 | 4  | 0 | Int4  | 0 | Int4  | 1 | BF16  | Zvvxi4bf16mm  | Zvvxni4bf16mm
+| `vfqimmacc` | 16 | 4  | 0 | Int4  | 1 | UInt4 | 1 | BF16  | _reserved_      | _reserved_
+| `vfqimmacc` | 16 | 4  | 1 | UInt4 | 0 | Int4  | 1 | BF16  | _reserved_      | _reserved_
+| `vfqimmacc` | 16 | 4  | 1 | UInt4 | 1 | UInt4 | 1 | BF16  | _reserved_      | _reserved_
+| `vfqimmacc` | 32 | 8  | 0 | Int8  | 0 | Int8  | 0 | FP32  | Zvvxi8fp32mm     | Zvvxni8fp32mm
+| `vfqimmacc` | 32 | 8  | 0 | Int8  | 1 | UInt8 | 0 | FP32  | _reserved_      | _reserved_
+| `vfqimmacc` | 32 | 8  | 1 | UInt8 | 0 | Int8  | 0 | FP32  | _reserved_      | _reserved_
+| `vfqimmacc` | 32 | 8  | 1 | UInt8 | 1 | UInt8 | 0 | FP32  | _reserved_      | _reserved_
+| `vfqimmacc` | 32 | 8  | × | —     | × | —     | 1 | —     | _reserved_      | _reserved_
+| `vfqimmacc` | 64 | 16 | × | —     | × | —     | × | —     | _reserved_      | _reserved_
 
-11+^e| *vf8wimmacc.vv (W=8, vm=0 of v8wmmacc opcode)*
+11+^| *`vf8wimmacc.vv` (`W`=8, `vm`=0 of `v8wmmacc` opcode)*
 
-| vf8wimmacc | 8  | 1  | × | —     | × | —     | × | —     | _reserved_      | _reserved_
-| vf8wimmacc | 16 | 2  | × | —     | × | —     | × | —     | _reserved_      | _reserved_
-| vf8wimmacc | 32 | 4  | 0 | Int4  | 0 | Int4  | 0 | FP32  | Zvvxi4fp32mm     | Zvvxni4fp32mm
-| vf8wimmacc | 32 | 4  | 0 | Int4  | 1 | UInt4 | 0 | FP32  | _reserved_      | _reserved_
-| vf8wimmacc | 32 | 4  | 1 | UInt4 | 0 | Int4  | 0 | FP32  | _reserved_      | _reserved_
-| vf8wimmacc | 32 | 4  | 1 | UInt4 | 1 | UInt4 | 0 | FP32  | _reserved_      | _reserved_
-| vf8wimmacc | 32 | 4  | × | —     | × | —     | 1 | —     | _reserved_      | _reserved_
-| vf8wimmacc | 64 | 8  | 0 | Int8  | 0 | Int8  | 0 | FP64  | Zvvxi8fp64mm     | Zvvxni8fp64mm
-| vf8wimmacc | 64 | 8  | 0 | Int8  | 1 | UInt8 | 0 | FP64  | _reserved_      | _reserved_
-| vf8wimmacc | 64 | 8  | 1 | UInt8 | 0 | Int8  | 0 | FP64  | _reserved_      | _reserved_
-| vf8wimmacc | 64 | 8  | 1 | UInt8 | 1 | UInt8 | 0 | FP64  | _reserved_      | _reserved_
-| vf8wimmacc | 64 | 8  | × | —     | × | —     | 1 | —     | _reserved_      | _reserved_
+| `vf8wimmacc` | 8  | 1  | × | —     | × | —     | × | —     | _reserved_      | _reserved_
+| `vf8wimmacc` | 16 | 2  | × | —     | × | —     | × | —     | _reserved_      | _reserved_
+| `vf8wimmacc` | 32 | 4  | 0 | Int4  | 0 | Int4  | 0 | FP32  | Zvvxi4fp32mm     | Zvvxni4fp32mm
+| `vf8wimmacc` | 32 | 4  | 0 | Int4  | 1 | UInt4 | 0 | FP32  | _reserved_      | _reserved_
+| `vf8wimmacc` | 32 | 4  | 1 | UInt4 | 0 | Int4  | 0 | FP32  | _reserved_      | _reserved_
+| `vf8wimmacc` | 32 | 4  | 1 | UInt4 | 1 | UInt4 | 0 | FP32  | _reserved_      | _reserved_
+| `vf8wimmacc` | 32 | 4  | × | —     | × | —     | 1 | —     | _reserved_      | _reserved_
+| `vf8wimmacc` | 64 | 8  | 0 | Int8  | 0 | Int8  | 0 | FP64  | Zvvxi8fp64mm     | Zvvxni8fp64mm
+| `vf8wimmacc` | 64 | 8  | 0 | Int8  | 1 | UInt8 | 0 | FP64  | _reserved_      | _reserved_
+| `vf8wimmacc` | 64 | 8  | 1 | UInt8 | 0 | Int8  | 0 | FP64  | _reserved_      | _reserved_
+| `vf8wimmacc` | 64 | 8  | 1 | UInt8 | 1 | UInt8 | 0 | FP64  | _reserved_      | _reserved_
+| `vf8wimmacc` | 64 | 8  | × | —     | × | —     | 1 | —     | _reserved_      | _reserved_
 |===
