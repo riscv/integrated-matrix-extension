@@ -2189,9 +2189,11 @@ The microscaled integer-input forms (`vfwimmacc.vv`, `vfqimmacc.vv`,
 `vf8wimmacc.vv`) use the separately specified exact integer block-dot-product
 path. For each microscaling block, the integer products in that block are
 summed exactly. The unbiased exponents of the paired E8M0 block scales are
-added and retained internally. This combined exponent is applied exactly
-to the integer block sum before the scaled sum is converted to the C
-accumulator format `fmt_C` using the dynamic rounding mode `frm`.
+added and retained internally, together with the exponent of the squared
+implicit MXINT element scale (see <<ime-mxint-element-scale>>). This combined
+exponent is applied exactly to the integer block sum before the scaled sum
+is converted to the C accumulator format `fmt_C` using the dynamic rounding
+mode `frm`.
 Neither individual scale nor their product is converted to `fmt_C`.
 The converted scaled sum is then accumulated into the floating-point C
 accumulator using `frm`.
@@ -2903,7 +2905,7 @@ exception flags may be raised:
   not convert the scales or their product to the C accumulator format and
   does not raise floating-point exception flags.
 
-* `fp_internal_scale` applies the combined E8M0 exponent to an internal
+* `fp_internal_scale` applies the supplied power-of-two exponent to an internal
   partial sum exactly, without rounding or raising floating-point exception
   flags. Signed zeros, infinities, and internal NaNs are preserved. Any
   overflow, underflow, or inexactness due to the C accumulator format is
@@ -3007,6 +3009,8 @@ for row _i_ and column _j_ of block _s_, according to the scale format
 associated with the input data type. Their product is represented
 internally by the sum of the unbiased E8M0 exponents; neither scale nor
 their product is converted to the C accumulator format.
+For MXINT inputs, A~tile~ and B~tile~^T^ denote element values including
+the implicit element scale (see <<ime-mxint-element-scale>>).
 
 If either E8M0 scale has the NaN encoding 0xFF, the corresponding output
 element C~i,j~ is set to the default NaN, regardless of the input element
@@ -3369,12 +3373,23 @@ and on the integer-input FP-accumulate instructions `vfwimmacc.vv` (MXINT8→FP1
 and `vf8wimmacc.vv` (MXINT4→FP32, MXINT8→FP64).
 For `vmmacc.vv`, `vm=0` remains _reserved_ and raises an illegal-instruction exception.
 
+[[ime-mxint-element-scale,MXINT element scaling]]
 MXINT8 (E8M0-scaled signed 8-bit integer) is defined by the
 _OCP Microscaling Formats (MX) v1.0 Specification_.
+Its INT8 element encoding carries an implicit scale factor of 2^−6^: one sign
+bit, one integer bit, and six fractional bits. An INT8 element with
+two's-complement integer encoding _a_ denotes the value _a_ × 2^−6^.
 MXINT4 (E8M0-scaled signed 4-bit integer) is defined analogously by this
 specification: each block of 4-bit signed two's-complement elements shares a
 single E8M0 exponent-only scale factor, following the same block-scaling
-semantics as MXINT8 but with 4-bit elements.
+semantics as MXINT8 but with 4-bit elements. Its INT4 element encoding carries
+an implicit scale factor of 2^−2^: one sign bit, one integer bit, and two
+fractional bits.
+
+Thus the implicit element scale is _s_~elem~ = 2^(2−`EEW`)^, where `EEW` is the
+input element width. Each product of an A~tile~ element and a B~tile~^T^
+element carries _s_~elem~^2^: 2^−12^ for MXINT8 and 2^−4^ for MXINT4.
+Its exponent (−12 or −4) is added to the combined E8M0 exponent of each block.
 
 Microscaling requires `SEW` × `KLEN` ≥ `pw` (the scale-pair width: 2 × `sw`) to
 ensure that the paired scale elements fit within `v0`.
@@ -6092,7 +6107,7 @@ The shared helper functions are:
 --
 val is_pow2 : int -> bool
 
-// Apply a combined E8M0 exponent to an internal partial sum exactly.
+// Apply the supplied power-of-two exponent to an internal partial sum exactly.
 // No rounding, overflow, underflow, or exception flags occur here.
 // Preserve signed zeros, infinities, and internal NaNs. The next required
 // rounding or accumulation into the C format determines range exceptions.
@@ -6824,9 +6839,11 @@ function fp_scaled_gemm(g : gemm_geom,
   }
 }
 
-// Integer-input scaled GEMM: C (FP) += scale_A × scale_B × (A (int) × B (int)),
+// Integer-input scaled GEMM:
+//   C (FP) += scale_A × scale_B × s_elem² × (A (int) × B (int)),
 // with block scales from v0. Integer products and their sum are exact;
-// the combined E8M0 exponent is applied before conversion to the C format.
+// the combined E8M0 and element-scale exponent is applied before conversion
+// to the C format.
 function int_scaled_gemm(g : gemm_geom,
                          fmt_C : fp_fmt, scale_fmt : scale_format,
                          rm : rounding_mode,
@@ -6836,6 +6853,10 @@ function int_scaled_gemm(g : gemm_geom,
   let block_size : int = if vtype[bs] == 0b1 then 16 else 32;
   let S_blocks : int = (g.K_eff + block_size - 1) / block_size;
   let R : int = g.klen * g.EEW_C / pw;
+
+  // Implicit MXINT element scale s_elem = 2^(2 - EEW_A): one sign bit,
+  // one integer bit (INT8: 2^-6, INT4: 2^-2). Each A×B product carries s_elem².
+  let elem_exp : int = 2 * (2 - g.EEW_A);
 
   foreach (j from 0 to (g.NLEN - 1)) {
     foreach (i from 0 to (g.MLEN - 1)) {
@@ -6852,7 +6873,7 @@ function int_scaled_gemm(g : gemm_geom,
         let k_hi : int = min(k_lo + block_size, g.K_eff) - 1;
         let dot  : int = int_block_dot(i, j, k_lo, k_hi, g, true, true, vs1, vs2);
         let scaled_sum : fp_internal =
-          fp_internal_scale(scale_exp, fp_internal_from_int(dot));
+          fp_internal_scale(scale_exp + elem_exp, fp_internal_from_int(dot));
         let fp_sum : bits(g.EEW_C) =
           fp_round_to_frm(scaled_sum, g.EEW_C, fmt_C, rm);
         acc = fp_add(acc, fp_sum, g.EEW_C, fmt_C, rm)
@@ -7448,14 +7469,15 @@ NOTE: This instruction shares its opcode with `vwmmacc.vv`; `vm=0` selects
 the integer-input FP-accumulate MX form. `vwmmacc.vv` requires `vm=1`.
 
 Description::
-Interpreting `vs1` as A~tile~ and `vs2` as
-B~tile~^T^, the instruction computes the exact integer
-tile product
+Interpreting the raw signed two's-complement integer encodings in `vs1`
+as A~tile~ and those in `vs2` as B~tile~^T^, the instruction computes the
+exact integer tile product
 
 T = A~tile~ × B~tile~^T^
 
 block by block, scales each block by the paired scale factors in `v0`,
-and accumulates the scaled result into `vd`: C ← C + `scale_A` × `scale_B` × T.
+and accumulates the scaled result into `vd`: C ← C + `scale_A` × `scale_B` × _s_~elem~^2^ × T,
+where _s_~elem~ is the implicit MXINT element scale (see <<ime-mxint-element-scale>>).
 The widening factor is 2 applied to the K dimension.
 +
 `vs1` is interpreted as the `MLEN` × `K~eff~` tile A~tile~ in row-major register layout, and `vs2` is interpreted as the `K~eff~` × `NLEN` tile B~tile~^T^ in column-major register layout,
@@ -7570,14 +7592,15 @@ NOTE: This instruction shares its opcode with `v8wmmacc.vv`; `vm=0` selects
 the integer-input FP-accumulate MX form. `v8wmmacc.vv` requires `vm=1`.
 
 Description::
-Interpreting `vs1` as A~tile~ and `vs2` as
-B~tile~^T^, the instruction computes the exact integer
-tile product
+Interpreting the raw signed two's-complement integer encodings in `vs1`
+as A~tile~ and those in `vs2` as B~tile~^T^, the instruction computes the
+exact integer tile product
 
 T = A~tile~ × B~tile~^T^
 
 block by block, scales each block by the paired scale factors in `v0`,
-and accumulates the scaled result into `vd`: C ← C + `scale_A` × `scale_B` × T.
+and accumulates the scaled result into `vd`: C ← C + `scale_A` × `scale_B` × _s_~elem~^2^ × T,
+where _s_~elem~ is the implicit MXINT element scale (see <<ime-mxint-element-scale>>).
 The widening factor is 8 applied to the K dimension.
 +
 `vs1` is interpreted as the `MLEN` × `K~eff~` tile A~tile~ in row-major register layout, and `vs2` is interpreted as the `K~eff~` × `NLEN` tile B~tile~^T^ in column-major register layout,
@@ -7687,14 +7710,15 @@ NOTE: This instruction shares its opcode with `vqmmacc.vv`; `vm=0` selects
 the integer-input FP-accumulate MX form. `vqmmacc.vv` requires `vm=1`.
 
 Description::
-Interpreting `vs1` as A~tile~ and `vs2` as
-B~tile~^T^, the instruction computes the exact integer
-tile product
+Interpreting the raw signed two's-complement integer encodings in `vs1`
+as A~tile~ and those in `vs2` as B~tile~^T^, the instruction computes the
+exact integer tile product
 
 T = A~tile~ × B~tile~^T^
 
 block by block, scales each block by the paired scale factors in `v0`,
-and accumulates the scaled result into `vd`: C ← C + `scale_A` × `scale_B` × T.
+and accumulates the scaled result into `vd`: C ← C + `scale_A` × `scale_B` × _s_~elem~^2^ × T,
+where _s_~elem~ is the implicit MXINT element scale (see <<ime-mxint-element-scale>>).
 The widening factor is 4 applied to the K dimension.
 +
 `vs1` is interpreted as the `MLEN` × `K~eff~` tile A~tile~ in row-major register layout, and `vs2` is interpreted as the `K~eff~` × `NLEN` tile B~tile~^T^ in column-major register layout,
