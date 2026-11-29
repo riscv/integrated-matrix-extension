@@ -9137,8 +9137,8 @@
                         "tags": []
                       },
                       {
-                        "title": "Implementation support choices for tile geometry (LAMBDA and EMUL_C)",
-                        "id": "_implementation_support_choices_for_tile_geometry_lambda_and_emul_c",
+                        "title": "Implementation support choices for tile geometry (KLEN and EMUL_C)",
+                        "id": "_implementation_support_choices_for_tile_geometry_klen_and_emul_c",
                         "children": [],
                         "tags": []
                       },
@@ -9187,8 +9187,8 @@
                         "tags": []
                       },
                       {
-                        "title": "Selected lambda (lambda[2:0]) field",
-                        "id": "_selected_lambda_lambda20_field",
+                        "title": "Selected KLEN (klen[2:0]) field",
+                        "id": "_selected_klen_klen20_field",
                         "children": [],
                         "tags": []
                       },
@@ -9529,8 +9529,8 @@
                             "tags": []
                           },
                           {
-                            "title": "Establishing lambda from C: __riscv_vsetlambda",
-                            "id": "_establishing_lambda_from_c_riscv_vsetlambda",
+                            "title": "Establishing KLEN from C: __riscv_vsetklen",
+                            "id": "_establishing_klen_from_c_riscv_vsetklen",
                             "children": [],
                             "tags": []
                           },
