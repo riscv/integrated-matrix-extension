@@ -46,7 +46,8 @@ The active-column range is `0 ≤ NLEN ≤ NLEN_MAX`, and the quotient that
 defines `NLEN` is exact. For an otherwise legal instruction with `VL=0`,
 `NLEN=0`, C is undisturbed regardless of `vta`, and `fflags` is unchanged.
 All other instruction-legality requirements still apply. Tile loads and
-stores have separate vector-length rules.
+stores have separate vector-length rules and continue to permit partial
+final transfer lines.
 
 At the maximum applicable `VL`, `NLEN = NLEN_MAX = MLEN`; B then has
 shape `MLEN` × `K_eff`, and all columns of the physical C tile are active.
@@ -2656,7 +2657,7 @@ The tile dimensions are fully determined by the current `vtype` settings (SEW, V
 The tile load and store instructions make use of the following parameters from the CSRs:
 
 * SEW — element width
-* VL — active vector length (must be a multiple of KLEN × LMUL, the line size)
+* VL — active vector length in `SEW`-bit storage elements; a partial final line is permitted
 * LMUL — vector length multiplier
 * KLEN — selected KLEN, read from `klen[2:0]` in `vtype`
 
@@ -2721,11 +2722,39 @@ It is expected that implementations will optimize the case of `rs2 = x0` to load
 Efficient implementations of tile loads with `rs2 = x0` are essential to high-performance linear algebra kernels.
 ====
 
-When using a vector length lower than the maximum for the data width,
-the data is loaded so that it fills complete rows of an A tile or
-complete columns of B~tile~^T^. Each active column
-of B~tile~^T^ contributes to the corresponding active
-column of C. The impact is sketched in <<ime-load-store-vl>>.
+For a tile load/store instruction, `effective_klen` denotes the decoded
+semantic KLEN value used by that instruction. If the instruction's KLEN
+field is nonzero, its decoded value is used; otherwise, the value decoded
+from `vtype.klen[2:0]` is used. An instruction-immediate override does not
+modify `vtype.klen`.
+
+Let `D = effective_klen × LMUL` be the transfer line size. Any
+architectural `VL` in the range `0 ≤ VL ≤ VLMAX` is permitted, subject
+to the other legality rules in <<integrated-matrix-tile-ls-legality>>.
+A nonzero remainder `VL % D` does not cause an illegal-instruction
+exception. The transfer body remains exactly `[vstart, VL)`, with the
+existing element-level mask rules; its length is not rounded down to a
+whole number of lines. The instruction does not change the `vl` CSR.
+
+For `vstart=0` with all elements unmasked, a transfer of `VL = q × D + r`,
+where `0 ≤ r < D`, transfers `q` complete lines and the first `r`
+storage elements of the next line. The existing register mapping and
+order-preserving or transposing address mapping apply to each of these
+elements. The line size and default leading dimension are unchanged.
+Elements of the partial line that are active may raise memory exceptions;
+masked-off, prestart, and tail elements do not access memory.
+
+When loading an input tile, complete transfer lines form complete rows
+of A~tile~ or B~tile~ (columns of B~tile~^T^). Any partial final row is
+also transferred, and its active elements may raise memory exceptions.
+A subsequent multiply-accumulate has a separate exact-column `VL`
+requirement (see <<integrated-matrix-active-tile-geometry>>); a legal
+partial-line transfer does not make a computation at the same non-divisible
+`VL` legal. When the transfer and computation use the same semantic KLEN,
+`LMUL`, and storage `SEW`, software may use `VL = D × NLEN` for both
+the B load and the computation, avoiding extra partial-row accesses.
+<<ime-load-store-vl>> illustrates aligned full and reduced lengths; a
+non-divisible transfer length additionally transfers a partial line.
 
 [#ime-load-store-vl]
 .Examples of element distribution for full and reduced vector-length matrix-tile load/store operations.
@@ -2774,7 +2803,9 @@ The following rules apply to all tile load/store instructions:
   current (`VLEN`, `SEW`) configuration, the instruction raises
   an illegal-instruction exception.
 
-* `VL` shall be a multiple of `effective_klen * LMUL`.
+* `VL` need not be a multiple of `effective_klen * LMUL`. All values
+  in the architectural range `0 ≤ VL ≤ VLMAX` are permitted; a remainder
+  alone shall not cause an illegal-instruction exception.
 
 * The tile vector operand shall be aligned to its LMUL-sized register
   group, and the group shall not extend beyond `v31`.
@@ -3018,9 +3049,10 @@ executing the computation. All other legality rules, including format,
 geometry, register-group, overlap, `vstart`, and context-status
 requirements, remain applicable, including when `VL=0`.
 
-The exact-column requirement above concerns matrix multiply-accumulate
-instructions. Tile loads and stores have their own separately specified
-vector-length, masking, and restart rules.
+The exact-column requirement applies only to matrix multiply-accumulate
+instructions. Tile loads and stores retain their exact `VL`-defined body,
+including partial final lines, and their existing element-level masking
+and restart rules.
 
 [NOTE]
 ====
@@ -3065,10 +3097,15 @@ requires:
 
 which is the natural maximum `VL` for the chosen `LMUL`.
 
-The B~tile~ load and computation use the narrower
-active-column `VL`:
+The B~tile~ load and computation may share the aligned active-column
+length:
 
     VL = KLEN × LMUL × NLEN
+
+This equality is required for the computation. Using the same length for
+the B-tile load is a software choice. A B-tile load may instead use a
+non-divisible transfer length, but software shall establish a conforming
+compute `VL` before executing the multiply-accumulate instruction.
 
 The compute `VL` selects the number of active columns of
 B~tile~^T^ and, equivalently, the number of active
@@ -4765,7 +4802,8 @@ nonconforming `VL` is reserved: evaluating the quotient or loops in this
 pseudocode does not define a truncated-column result for that case.
 This precondition is not an implicit assertion that requires a trap.
 Separately specified mandatory exception and context-status requirements
-remain unchanged. The tile load/store pseudocode is specified separately.
+remain unchanged. The tile load/store pseudocode has no such divisibility
+precondition and retains its exact `VL`-defined body.
 
 The shared helper functions are:
 
@@ -4892,8 +4930,7 @@ function decode_tile_ls_geometry(klen_enc : bits(3)) -> tile_ls_geom = {
   let elems_per_reg : int = vlen / EEW;
   let num_elem      : int = unsigned(vl);
 
-  if num_elem % linesize != 0 then
-    return Illegal_Instruction();
+  // Keep the exact VL-defined body; a partial final line is legal.
 
   struct {
     SEW_pow, EEW, LMUL, klen, linesize, elems_per_reg, num_elem
@@ -6593,7 +6630,6 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 * The effective KLEN is not supported for the current
   (`VLEN`, `SEW`) configuration. A nonzero instruction KLEN
   field is checked exactly and is not WARL-clamped.
-* `VL` is not a multiple of `effective_klen * LMUL`.
 * _vd_ is not aligned for LMUL, or its register group extends past `v31`.
 * `vm=0` and the destination register group overlaps `v0`.
 
@@ -6732,7 +6768,6 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 * The effective KLEN is not supported for the current
   (`VLEN`, `SEW`) configuration. A nonzero instruction KLEN
   field is checked exactly and is not WARL-clamped.
-* `VL` is not a multiple of `effective_klen * LMUL`.
 * _vs3_ is not aligned for LMUL, or its register group extends past `v31`.
 
 A nonzero `vstart` value is legal and is not an illegal-instruction
@@ -6889,7 +6924,6 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 * The effective KLEN is not supported for the current
   (`VLEN`, `SEW`) configuration. A nonzero instruction KLEN
   field is checked exactly and is not WARL-clamped.
-* `VL` is not a multiple of `effective_klen * LMUL`.
 * _vd_ is not aligned for LMUL, or its register group extends past `v31`.
 * `vm=0` and the destination register group overlaps `v0`.
 
@@ -7035,7 +7069,6 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 * The effective KLEN is not supported for the current
   (`VLEN`, `SEW`) configuration. A nonzero instruction KLEN
   field is checked exactly and is not WARL-clamped.
-* `VL` is not a multiple of `effective_klen * LMUL`.
 * _vs3_ is not aligned for LMUL, or its register group extends past `v31`.
 
 A nonzero `vstart` value is legal and is not an illegal-instruction
