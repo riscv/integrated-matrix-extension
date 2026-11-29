@@ -9137,8 +9137,20 @@
                         "tags": []
                       },
                       {
-                        "title": "Implementation support choices for tile geometry (LAMBDA and EMUL_C)",
-                        "id": "_implementation_support_choices_for_tile_geometry_lambda_and_emul_c",
+                        "title": "Companion microkernel using IME and RVV intrinsics",
+                        "id": "integrated-matrix-intrinsic-microkernel",
+                        "children": [],
+                        "tags": []
+                      },
+                      {
+                        "title": "Companion microkernel using IME tile loads and stores",
+                        "id": "integrated-matrix-rowmajor-microkernel",
+                        "children": [],
+                        "tags": []
+                      },
+                      {
+                        "title": "Implementation support choices for tile geometry (KLEN and EMUL_C)",
+                        "id": "_implementation_support_choices_for_tile_geometry_klen_and_emul_c",
                         "children": [],
                         "tags": []
                       },
@@ -9187,8 +9199,8 @@
                         "tags": []
                       },
                       {
-                        "title": "Selected lambda (lambda[2:0]) field",
-                        "id": "_selected_lambda_lambda20_field",
+                        "title": "Selected KLEN (klen[2:0]) field",
+                        "id": "_selected_klen_klen20_field",
                         "children": [],
                         "tags": []
                       },
@@ -9300,7 +9312,7 @@
                           },
                           {
                             "title": "32-bit and wider inputs",
-                            "id": "_32_bit_and_wider_inputs",
+                            "id": "integrated-matrix-altfmt-32-64",
                             "children": [],
                             "tags": []
                           },
@@ -9505,6 +9517,12 @@
                         "id": "integrated-matrix-intrinsics",
                         "children": [
                           {
+                            "title": "Geometry of computational intrinsics",
+                            "id": "integrated-matrix-intrinsic-compute-geometry",
+                            "children": [],
+                            "tags": []
+                          },
+                          {
                             "title": "IME-only m16 accumulator types",
                             "id": "integrated-matrix-ime-m16-types",
                             "children": [],
@@ -9529,8 +9547,14 @@
                             "tags": []
                           },
                           {
-                            "title": "Establishing lambda from C: __riscv_vsetlambda",
-                            "id": "_establishing_lambda_from_c_riscv_vsetlambda",
+                            "title": "Establishing KLEN from C: __riscv_vsetklen",
+                            "id": "_establishing_klen_from_c_riscv_vsetklen",
+                            "children": [],
+                            "tags": []
+                          },
+                          {
+                            "title": "Selecting KLEN for an explicit SEW",
+                            "id": "integrated-matrix-sew-lambda-selection",
                             "children": [],
                             "tags": []
                           },
