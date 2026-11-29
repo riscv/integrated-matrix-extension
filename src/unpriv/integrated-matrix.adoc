@@ -3373,7 +3373,7 @@ and on the integer-input FP-accumulate instructions `vfwimmacc.vv` (MXINT8→FP1
 and `vf8wimmacc.vv` (MXINT4→FP32, MXINT8→FP64).
 For `vmmacc.vv`, `vm=0` remains _reserved_ and raises an illegal-instruction exception.
 
-[[ime-mxint-element-scale]]
+[[ime-mxint-element-scale,MXINT element scaling]]
 MXINT8 (E8M0-scaled signed 8-bit integer) is defined by the
 _OCP Microscaling Formats (MX) v1.0 Specification_.
 Its INT8 element encoding carries an implicit scale factor of 2^−6^: one sign
