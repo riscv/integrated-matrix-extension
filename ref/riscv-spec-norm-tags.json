@@ -9505,6 +9505,12 @@
                         "id": "integrated-matrix-intrinsics",
                         "children": [
                           {
+                            "title": "Geometry of computational intrinsics",
+                            "id": "integrated-matrix-intrinsic-compute-geometry",
+                            "children": [],
+                            "tags": []
+                          },
+                          {
                             "title": "IME-only m16 accumulator types",
                             "id": "integrated-matrix-ime-m16-types",
                             "children": [],
@@ -9531,6 +9537,12 @@
                           {
                             "title": "Establishing KLEN from C: __riscv_vsetklen",
                             "id": "_establishing_klen_from_c_riscv_vsetklen",
+                            "children": [],
+                            "tags": []
+                          },
+                          {
+                            "title": "Selecting KLEN for an explicit SEW",
+                            "id": "integrated-matrix-sew-lambda-selection",
                             "children": [],
                             "tags": []
                           },

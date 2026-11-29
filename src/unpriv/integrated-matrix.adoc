@@ -3788,6 +3788,69 @@ The optional `_as_e{S}` qualifier is defined in
 `_K{N}` immediate-KLEN qualifier precedes `_m`, and `_m` always
 appears last.
 
+[#integrated-matrix-intrinsic-compute-geometry]
+===== Geometry of computational intrinsics
+
+For an IME multiply-accumulate intrinsic, the accumulator element width
+defines `SEW`, and the accumulator register-group multiplier defines
+`EMUL_C`. Together with the execution-time `VLEN`, these determine the
+required positive `KLEN` through
+
+    EMUL_C = VLEN / (SEW × KLEN²).
+
+The required value shall be an encodable, architecturally permissible,
+implementation-supported nonzero `KLEN`. All other legality requirements
+for the operation also apply. The compiler shall arrange for each operation
+to execute with that geometry. The intrinsic does not depend on a selected
+`KLEN` left by a preceding configuration intrinsic or vector operation,
+and a different geometry shall not be silently substituted because a
+configuration write canonicalizes an unsupported request.
+
+The compiler shall also establish the input and accumulator formats
+specified by the intrinsic's types and format qualifiers. In particular,
+a floating-point-input intrinsic with binary32 or binary64 inputs requires
+`altfmt_A = altfmt_B = 0`; these fields shall not be inherited from an
+unrelated preceding operation. The accumulator format must likewise use
+its defined `altfmt` encoding. Callers do not have to establish or preserve
+these format fields before a typed computational intrinsic. A
+SEW-qualified KLEN selector returns a geometry choice; it is not a promise
+that any input-format or accumulator-format state persists for later calls.
+
+This rule applies to long-form and overloaded computational intrinsics,
+including microscaled forms. The A/B types and any `_lm{N}` qualifier
+continue to specify the input `LMUL`; they do not change the `KLEN`
+required by the accumulator type. The same intrinsic type combination may
+require different `KLEN` values on implementations with different `VLEN`.
+
+Software may use the SEW-qualified selectors in
+<<integrated-matrix-sew-lambda-selection>> to choose a supported typed
+specialization. A selector call is not required before every computational
+intrinsic, nor does this rule require a support-probing sequence before every
+operation. It is the program's responsibility to execute only supported
+specializations; the compiler may reuse a suitable hardware configuration
+whenever doing so preserves the intrinsic's semantics.
+
+The vector length used for a computational intrinsic shall be an integer
+multiple of its required `KLEN × LMUL`, where `LMUL` is the input
+register-group multiplier, not `EMUL_C`. This is a caller precondition for
+the specified intrinsic semantics. It selects exactly
+`NLEN = VL / (KLEN × LMUL)` output columns, with the C tile tail policy
+in <<integrated-matrix-c-tile-tail-policy>>. For an otherwise valid call
+with `VL=0`, the result is the input accumulator value unchanged,
+regardless of `vta`, and `fflags` is unchanged.
+
+An IME computational instruction issued with a nonconforming `VL` is
+reserved. The intrinsic interface does not define a rounded-down result
+or guarantee a diagnostic or trap for a nonconforming length. All other
+intrinsic support, format, and geometry requirements remain unchanged.
+This computation-specific precondition does not restrict tile load/store
+intrinsics, which continue to permit partial final transfer lines.
+
+This inference is specific to computational intrinsics. The register-group
+multiplier in a tile load/store intrinsic describes its `LMUL`, not an
+accumulator `EMUL_C`; the tile load/store KLEN-selection rules remain
+separate and are not changed by this paragraph.
+
 [#integrated-matrix-ime-m16-types]
 ===== IME-only `m16` accumulator types
 
@@ -4262,55 +4325,238 @@ __riscv_vsetklen(saved);
 ----
 ====
 
+[#integrated-matrix-sew-lambda-selection]
+===== Selecting KLEN for an explicit SEW
+
+The following non-instruction intrinsics select a supported geometry for
+software dispatch without depending on the incoming vector configuration:
+
+[source,c]
+----
+size_t __riscv_vsetklen_e8 (size_t requested_klen);
+size_t __riscv_vsetklen_e16(size_t requested_klen);
+size_t __riscv_vsetklen_e32(size_t requested_klen);
+size_t __riscv_vsetklen_e64(size_t requested_klen);
+----
+
+In `+__riscv_vsetklen_e{S}+`, the suffix supplies the architectural `SEW=S`
+for which support is evaluated. For a computational intrinsic this is the
+accumulator width, not a narrower packed input element width. No input
+`LMUL` qualifier is needed: the supported nonzero `KLEN` set is a function
+of (`VLEN`, `SEW`) and is independent of `LMUL`.
+
+`requested_klen` is a semantic value in
+{`0`, `1`, `2`, `4`, `8`, `16`, `32`, `64`}, not a raw field encoding. A
+compiler shall diagnose an out-of-domain argument when its value is known
+at compile time. An out-of-domain runtime argument has undefined behavior,
+as for the retained unsuffixed form.
+
+Let `P_S` be the implementation-supported set of nonzero `KLEN` values
+for the execution-time (`VLEN`, `SEW=S`) configuration. Selection is defined
+as follows:
+
+* If `P_S` is empty, return zero.
+* If `requested_klen` is zero and `P_S` is nonempty, return the largest
+  member of `P_S`, independently of any previously selected `KLEN`.
+* If a nonzero `requested_klen` is a member of `P_S`, return that value.
+* Otherwise, return the largest member of `P_S` no greater than the nonzero
+  request; if no such member exists, return the smallest member of `P_S`.
+
+Thus, zero requests have a _largest-supported-value_ meaning for these
+SEW-qualified forms, not the preserve-or-initialize meaning of
+`+__riscv_vsetklen(0)+`. The nonzero-request algorithm is the same selection
+algorithm as the architectural WARL rule, but evaluated for the explicit
+`SEW` rather than an ambient `vtype` setting. A returned zero denotes the
+absence of a supported nonzero geometry, not a geometry that can be used
+for a matrix computation. The selector is not a general probe for the
+presence of the Vector or IME instruction sets, and it does not establish
+support for a particular arithmetic format or instruction variant.
+
+These intrinsics return scalar selections. They do not establish a
+persistent `SEW`, `KLEN`, `vl`, `LMUL`, or tail/mask policy on which
+subsequent intrinsic calls may rely, and they do not promise to preserve
+those hardware configuration fields. They do not modify live vector
+values, application memory, or the floating-point environment. Each
+computational intrinsic independently determines its required geometry as
+described in <<integrated-matrix-intrinsic-compute-geometry>>.
+
+For fixed execution-time `VLEN` and supported sets, identical suffixes and
+requests shall return identical selections regardless of the intervening
+vector operations. An implementation may use a temporary configuration and
+readback to discover support, or compute the answer from known target
+information. Such probing and its configuration effects are implementation
+details; they shall not alter the values or required behavior of surrounding
+intrinsic operations. In particular, a zero request cannot be implemented
+by relying only on a preserve-or-initialize write of zero to the existing
+hardware field, because that could retain a smaller supported value.
+
+The unsuffixed `+__riscv_vsetklen+` and `+__riscv_ime_klen+` retain their
+existing current-state-dependent contracts. They are not aliases of the
+SEW-qualified selectors. Software shall not infer their input state or
+query results from a preceding SEW-qualified selector call. In particular,
+a preceding ordinary RVV `vsetvl` or `vsetvlmax` intrinsic is not a promise
+that the physical `SEW` equals the width in its name.
+
+[NOTE]
+====
+*Compiler-modeling guidance (non-normative).*
+
+Model a SEW-qualified selector as producing a scalar result from its
+argument, explicit SEW, execution-time VLEN, and implementation-supported
+set. It has no incoming dependence on a programmer-maintained selected
+KLEN and does not define a persistent KLEN mode for later computational
+intrinsics. When target information proves the answer, the compiler may
+fold the result; otherwise, it must obtain the execution-time answer.
+Repeated calls may be combined when their relevant implementation
+properties are unchanged, and a valid call with an unused result need not
+emit a probing sequence. Any configuration changes used for probing are
+handled internally by the backend, consistently with surrounding operations.
+
+For a multiply-accumulate intrinsic, record the geometry requirement implied
+by the accumulator SEW, `EMUL_C`, and execution-time VLEN, along with the
+input `LMUL`, formats, vector length, and any microscaling qualifiers. The
+backend establishes that operation's required configuration independently
+of earlier selector calls. Ordinary value, memory, and floating-point
+semantics continue to constrain optimization and scheduling.
+====
+
 ===== Tile load and store (Zvvmtls) and transposing tile load and store (Zvvmttls)
 
 The load intrinsics accept a base pointer, a leading-dimension `ld` in
-elements, and a vector-length `vl`, returning the loaded vector type.
-The store intrinsics accept a base pointer, `ld`, the source vector, and `vl`,
-and return `void`.
-For tile loads and stores, the type-suffix encodes LMUL—the register-group
-multiplier of the tile operand.
-The table below lists representative `m1` prototypes; replace `m1` with `m2`,
-`m4`, or `m8` as needed, and `i` with `u` for unsigned integer variants where
-such variants are defined.
+storage elements, and a final vector-length `vl`, returning the loaded vector
+type. The store intrinsics also accept the source vector and return `void`.
+Forms without an `_K{N}` qualifier require an explicit `size_t klen`
+argument immediately before the final `size_t vl` argument. The `_K{N}`
+forms specify the exact nonzero `KLEN` in the intrinsic name and do not
+take a `klen` argument. Neither family relies on a `KLEN` left by an
+earlier selector or vector operation.
+
+For tile loads and stores, the type-suffix encodes `LMUL`, the register-group
+multiplier of the tile operand, not an accumulator `EMUL_C`. The storage
+`SEW` is determined by the natural storage width of the logical type or by
+an explicit `_as_e{S}` qualifier, as described below. These properties do
+not determine a unique `KLEN` for a generic tile transfer.
+
+[#integrated-matrix-runtime-lambda-load-store,reftext="Runtime KLEN for tile load/store intrinsics"]
+*Runtime KLEN for tile load/store intrinsics*
+
+The `klen` argument specifies the exact semantic `KLEN` for that call,
+not a raw three-bit field encoding or a preferred geometry. Its domain is
+{`1`, `2`, `4`, `8`, `16`, `32`, `64`}. Zero is not permitted: it does not
+mean preserve a previous selection, initialize a selection, or select the
+largest supported value. This differs from the zero-request conventions of
+the KLEN-selection intrinsics.
+
+The argument may be a compile-time constant or a runtime scalar value.
+The program shall supply an in-domain value that is architecturally
+permissible and implementation-supported for the execution-time (`VLEN`,
+storage `SEW`) configuration. All other legality requirements in
+<<integrated-matrix-tile-ls-legality>> also apply. There is no vector-length
+divisibility precondition: both runtime-KLEN and `_K{N}` forms retain the
+exact `VL`-defined transfer body, including any partial final line, subject
+to masking and the existing element-status rules.
+For an `_as_e{S}` form, support and legality are evaluated with `SEW=S`,
+not with the narrower logical element width.
+
+These are caller preconditions, as is the supported-geometry requirement
+for computational intrinsics. The runtime-KLEN forms are not support
+queries and do not define a clamping, fallback, or checked-error interface.
+A compiler shall diagnose an out-of-domain argument when its value is known
+at compile time and may diagnose a geometry proved unsupported for the
+compilation target. If a runtime call violates these domain or support
+preconditions, the C interface does not guarantee a diagnostic or a
+particular trap. This does not change the ISA legality rules or the
+existing exception contract of the `_K{N}` forms.
+
+For calls satisfying these preconditions, the compiler shall arrange for
+the transfer to use the exact `klen` argument. A different value shall
+not be substituted because a configuration write canonicalizes a request.
+The address calculation and register ordering use
+
+    linesize = KLEN * LMUL
+
+in the corresponding instruction definition. The `ld=0` natural-dimension
+convention is evaluated using this same exact value; it does not infer
+`klen`. Masking, storage-element units, and the distinction between
+order-preserving and transposing transfers remain unchanged.
+
+The explicit argument is required by every runtime-KLEN tile load/store
+form, including masked forms, storage-width-qualified forms, and applicable
+overloaded short forms. It remains immediately before `vl`; a mask remains
+the first argument, and a store's source vector precedes `klen`. No
+implicit-state overload omitting `klen` is defined for these runtime forms.
+Overload resolution does not derive `klen` from the vector type or from a
+subsequent use of the loaded value.
+
+A SEW-qualified selector may supply the scalar value, but its returned
+value must be passed explicitly to the transfer. Software whose memory
+layout requires an exact requested geometry must verify that the selector
+returned that value before using the existing data. No selector call is
+required when the program has already established the exact supported value.
+The load/store call does not establish or promise to preserve a hardware
+configuration on which subsequent intrinsic calls may rely.
+
+[NOTE]
+====
+*Compiler-modeling guidance (non-normative).*
+
+Keep `klen` as an explicit operand of the transfer in the intermediate
+representation: it affects both the addresses accessed and the ordering of
+the transferred elements. Record it together with the base pointer, `ld`,
+storage `SEW`, `LMUL`, vector length, optional mask, and store data.
+It is not merely a configuration hint.
+
+The backend may use a nonzero instruction-KLEN immediate when the value
+is known, or establish the exact value in `vtype.klen` at the required
+storage `SEW` before issuing a dynamic-KLEN instruction. It may reuse a
+suitable configuration when doing so preserves the operation's semantics.
+No incoming programmer-maintained KLEN state is required. The compiler
+need not emit a support probe before every operation when the program
+satisfies the stated preconditions. These lowering choices add no ISA
+operand and do not alter architectural WARL or exception behavior.
+====
+
+The following declarations show representative runtime-KLEN `m1`
+prototypes; replace `m1` with `m2`, `m4`, or `m8` as needed, and `i` with
+`u` for unsigned integer variants where such variants are defined.
 
 [source,c]
 --
 /* vmtl.v — order-preserving tile load */
-vint8m1_t    __riscv_vmtl_v_i8m1  (const int8_t   *base, size_t ld, size_t vl);
-vint16m1_t   __riscv_vmtl_v_i16m1 (const int16_t  *base, size_t ld, size_t vl);
-vint32m1_t   __riscv_vmtl_v_i32m1 (const int32_t  *base, size_t ld, size_t vl);
-vint64m1_t   __riscv_vmtl_v_i64m1 (const int64_t  *base, size_t ld, size_t vl);
-vfloat16m1_t __riscv_vmtl_v_f16m1 (const _Float16 *base, size_t ld, size_t vl);
-vfloat32m1_t __riscv_vmtl_v_f32m1 (const float    *base, size_t ld, size_t vl);
-vfloat64m1_t __riscv_vmtl_v_f64m1 (const double   *base, size_t ld, size_t vl);
+vint8m1_t    __riscv_vmtl_v_i8m1  (const int8_t   *base, size_t ld, size_t klen, size_t vl);
+vint16m1_t   __riscv_vmtl_v_i16m1 (const int16_t  *base, size_t ld, size_t klen, size_t vl);
+vint32m1_t   __riscv_vmtl_v_i32m1 (const int32_t  *base, size_t ld, size_t klen, size_t vl);
+vint64m1_t   __riscv_vmtl_v_i64m1 (const int64_t  *base, size_t ld, size_t klen, size_t vl);
+vfloat16m1_t __riscv_vmtl_v_f16m1 (const _Float16 *base, size_t ld, size_t klen, size_t vl);
+vfloat32m1_t __riscv_vmtl_v_f32m1 (const float    *base, size_t ld, size_t klen, size_t vl);
+vfloat64m1_t __riscv_vmtl_v_f64m1 (const double   *base, size_t ld, size_t klen, size_t vl);
 
 /* vmts.v — order-preserving tile store */
-void __riscv_vmts_v_i8m1  (int8_t   *base, size_t ld, vint8m1_t    vs3, size_t vl);
-void __riscv_vmts_v_i16m1 (int16_t  *base, size_t ld, vint16m1_t   vs3, size_t vl);
-void __riscv_vmts_v_i32m1 (int32_t  *base, size_t ld, vint32m1_t   vs3, size_t vl);
-void __riscv_vmts_v_i64m1 (int64_t  *base, size_t ld, vint64m1_t   vs3, size_t vl);
-void __riscv_vmts_v_f16m1 (_Float16 *base, size_t ld, vfloat16m1_t vs3, size_t vl);
-void __riscv_vmts_v_f32m1 (float    *base, size_t ld, vfloat32m1_t vs3, size_t vl);
-void __riscv_vmts_v_f64m1 (double   *base, size_t ld, vfloat64m1_t vs3, size_t vl);
+void __riscv_vmts_v_i8m1  (int8_t   *base, size_t ld, vint8m1_t    vs3, size_t klen, size_t vl);
+void __riscv_vmts_v_i16m1 (int16_t  *base, size_t ld, vint16m1_t   vs3, size_t klen, size_t vl);
+void __riscv_vmts_v_i32m1 (int32_t  *base, size_t ld, vint32m1_t   vs3, size_t klen, size_t vl);
+void __riscv_vmts_v_i64m1 (int64_t  *base, size_t ld, vint64m1_t   vs3, size_t klen, size_t vl);
+void __riscv_vmts_v_f16m1 (_Float16 *base, size_t ld, vfloat16m1_t vs3, size_t klen, size_t vl);
+void __riscv_vmts_v_f32m1 (float    *base, size_t ld, vfloat32m1_t vs3, size_t klen, size_t vl);
+void __riscv_vmts_v_f64m1 (double   *base, size_t ld, vfloat64m1_t vs3, size_t klen, size_t vl);
 
 /* vmttl.v — transposing tile load */
-vint8m1_t    __riscv_vmttl_v_i8m1  (const int8_t   *base, size_t ld, size_t vl);
-vint16m1_t   __riscv_vmttl_v_i16m1 (const int16_t  *base, size_t ld, size_t vl);
-vint32m1_t   __riscv_vmttl_v_i32m1 (const int32_t  *base, size_t ld, size_t vl);
-vint64m1_t   __riscv_vmttl_v_i64m1 (const int64_t  *base, size_t ld, size_t vl);
-vfloat16m1_t __riscv_vmttl_v_f16m1 (const _Float16 *base, size_t ld, size_t vl);
-vfloat32m1_t __riscv_vmttl_v_f32m1 (const float    *base, size_t ld, size_t vl);
-vfloat64m1_t __riscv_vmttl_v_f64m1 (const double   *base, size_t ld, size_t vl);
+vint8m1_t    __riscv_vmttl_v_i8m1  (const int8_t   *base, size_t ld, size_t klen, size_t vl);
+vint16m1_t   __riscv_vmttl_v_i16m1 (const int16_t  *base, size_t ld, size_t klen, size_t vl);
+vint32m1_t   __riscv_vmttl_v_i32m1 (const int32_t  *base, size_t ld, size_t klen, size_t vl);
+vint64m1_t   __riscv_vmttl_v_i64m1 (const int64_t  *base, size_t ld, size_t klen, size_t vl);
+vfloat16m1_t __riscv_vmttl_v_f16m1 (const _Float16 *base, size_t ld, size_t klen, size_t vl);
+vfloat32m1_t __riscv_vmttl_v_f32m1 (const float    *base, size_t ld, size_t klen, size_t vl);
+vfloat64m1_t __riscv_vmttl_v_f64m1 (const double   *base, size_t ld, size_t klen, size_t vl);
 
 /* vmtts.v — transposing tile store */
-void __riscv_vmtts_v_i8m1  (int8_t   *base, size_t ld, vint8m1_t    vs3, size_t vl);
-void __riscv_vmtts_v_i16m1 (int16_t  *base, size_t ld, vint16m1_t   vs3, size_t vl);
-void __riscv_vmtts_v_i32m1 (int32_t  *base, size_t ld, vint32m1_t   vs3, size_t vl);
-void __riscv_vmtts_v_i64m1 (int64_t  *base, size_t ld, vint64m1_t   vs3, size_t vl);
-void __riscv_vmtts_v_f16m1 (_Float16 *base, size_t ld, vfloat16m1_t vs3, size_t vl);
-void __riscv_vmtts_v_f32m1 (float    *base, size_t ld, vfloat32m1_t vs3, size_t vl);
-void __riscv_vmtts_v_f64m1 (double   *base, size_t ld, vfloat64m1_t vs3, size_t vl);
+void __riscv_vmtts_v_i8m1  (int8_t   *base, size_t ld, vint8m1_t    vs3, size_t klen, size_t vl);
+void __riscv_vmtts_v_i16m1 (int16_t  *base, size_t ld, vint16m1_t   vs3, size_t klen, size_t vl);
+void __riscv_vmtts_v_i32m1 (int32_t  *base, size_t ld, vint32m1_t   vs3, size_t klen, size_t vl);
+void __riscv_vmtts_v_i64m1 (int64_t  *base, size_t ld, vint64m1_t   vs3, size_t klen, size_t vl);
+void __riscv_vmtts_v_f16m1 (_Float16 *base, size_t ld, vfloat16m1_t vs3, size_t klen, size_t vl);
+void __riscv_vmtts_v_f32m1 (float    *base, size_t ld, vfloat32m1_t vs3, size_t klen, size_t vl);
+void __riscv_vmtts_v_f64m1 (double   *base, size_t ld, vfloat64m1_t vs3, size_t klen, size_t vl);
 --
 
 [#integrated-matrix-storage-width-load-store-intrinsics,reftext="Alternate-format and storage-width-qualified tile load/store intrinsics"]
@@ -4366,33 +4612,33 @@ for order-preserving tile loads and stores. Representative examples are:
 [source,c]
 ----
 /* OFP8 natural-storage order-preserving load/store: SEW=8. */
-vfloat8e4m3m1_t __riscv_vmtl_v_f8e4m3m1(const uint8_t *base, size_t ld, size_t vl);
+vfloat8e4m3m1_t __riscv_vmtl_v_f8e4m3m1(const uint8_t *base, size_t ld, size_t klen, size_t vl);
 
-vfloat8e5m2m1_t __riscv_vmtl_v_f8e5m2m1(const uint8_t *base, size_t ld, size_t vl);
+vfloat8e5m2m1_t __riscv_vmtl_v_f8e5m2m1(const uint8_t *base, size_t ld, size_t klen, size_t vl);
 
-void __riscv_vmts_v_f8e4m3m1(uint8_t *base, size_t ld, vfloat8e4m3m1_t vs3, size_t vl);
+void __riscv_vmts_v_f8e4m3m1(uint8_t *base, size_t ld, vfloat8e4m3m1_t vs3, size_t klen, size_t vl);
 
-void __riscv_vmts_v_f8e5m2m1(uint8_t *base, size_t ld, vfloat8e5m2m1_t vs3, size_t vl);
+void __riscv_vmts_v_f8e5m2m1(uint8_t *base, size_t ld, vfloat8e5m2m1_t vs3, size_t klen, size_t vl);
 
 
 /* BF16 natural-storage order-preserving load/store: SEW=16. */
-vbfloat16m1_t __riscv_vmtl_v_bf16m1(const __bf16 *base, size_t ld, size_t vl);
+vbfloat16m1_t __riscv_vmtl_v_bf16m1(const __bf16 *base, size_t ld, size_t klen, size_t vl);
 
-void __riscv_vmts_v_bf16m1(__bf16 *base, size_t ld, vbfloat16m1_t vs3, size_t vl);
+void __riscv_vmts_v_bf16m1(__bf16 *base, size_t ld, vbfloat16m1_t vs3, size_t klen, size_t vl);
 
 
 /* OFP4 and Int4 natural-storage order-preserving forms use SEW=8 storage. */
-vfloat4e2m1m1_t __riscv_vmtl_v_f4e2m1m1(const uint8_t *base, size_t ld, size_t vl);
+vfloat4e2m1m1_t __riscv_vmtl_v_f4e2m1m1(const uint8_t *base, size_t ld, size_t klen, size_t vl);
 
-vint4m1_t __riscv_vmtl_v_i4m1(const uint8_t *base, size_t ld, size_t vl);
+vint4m1_t __riscv_vmtl_v_i4m1(const uint8_t *base, size_t ld, size_t klen, size_t vl);
 
-vuint4m1_t __riscv_vmtl_v_u4m1(const uint8_t *base, size_t ld, size_t vl);
+vuint4m1_t __riscv_vmtl_v_u4m1(const uint8_t *base, size_t ld, size_t klen, size_t vl);
 
-void __riscv_vmts_v_f4e2m1m1(uint8_t *base, size_t ld, vfloat4e2m1m1_t vs3, size_t vl);
+void __riscv_vmts_v_f4e2m1m1(uint8_t *base, size_t ld, vfloat4e2m1m1_t vs3, size_t klen, size_t vl);
 
-void __riscv_vmts_v_i4m1(uint8_t *base, size_t ld, vint4m1_t vs3, size_t vl);
+void __riscv_vmts_v_i4m1(uint8_t *base, size_t ld, vint4m1_t vs3, size_t klen, size_t vl);
 
-void __riscv_vmts_v_u4m1(uint8_t *base, size_t ld, vuint4m1_t vs3, size_t vl);
+void __riscv_vmts_v_u4m1(uint8_t *base, size_t ld, vuint4m1_t vs3, size_t klen, size_t vl);
 ----
 
 In addition to the unqualified natural-storage forms, IME defines
@@ -4411,9 +4657,11 @@ shall be at least 8. The number of logical elements packed into each
 storage element is `S / logical_EEW`.
 
 The `ld` and `vl` arguments of an `_as_e{S}` intrinsic are counted in
-storage elements of width `S`, not in logical narrow elements. No numeric
-conversion is performed. The operation is a bit-preserving load or store
-of packed storage elements.
+storage elements of width `S`, not in logical narrow elements. The runtime
+`klen` argument (or the `_K{N}` qualifier) supplies the exact `KLEN`
+used with that storage `SEW`; `klen * LMUL` is a number of storage
+elements, not logical narrow elements. No numeric conversion is performed.
+The operation is a bit-preserving load or store of packed storage elements.
 
 For storage-width-qualified tile load/store intrinsics, the base pointer
 type is determined by the storage width `S`, not by the logical element
@@ -4446,42 +4694,42 @@ by a load or supplied to a store. No numeric conversion is performed.
 
 When `S` is the natural storage width of the logical type, the `_as_e{S}`
 form and the unqualified form are equivalent. For example,
-`__riscv_vmtl_v_f8e4m3m1_as_e8` is equivalent to
-`__riscv_vmtl_v_f8e4m3m1`, and `__riscv_vmtl_v_i4m1_as_e8` is equivalent
-to `__riscv_vmtl_v_i4m1`.
+`+__riscv_vmtl_v_f8e4m3m1_as_e8+` is equivalent to
+`+__riscv_vmtl_v_f8e4m3m1+`, and `+__riscv_vmtl_v_i4m1_as_e8+` is equivalent
+to `+__riscv_vmtl_v_i4m1+`.
 
 Representative storage-width-qualified examples are:
 
 [source,c]
 ----
 /* FP16 logical elements packed in 32-bit storage positions. */
-vfloat16m1_t __riscv_vmtl_v_f16m1_as_e32(const uint32_t *base, size_t ld, size_t vl);
+vfloat16m1_t __riscv_vmtl_v_f16m1_as_e32(const uint32_t *base, size_t ld, size_t klen, size_t vl);
 
-void __riscv_vmts_v_f16m1_as_e32(uint32_t *base, size_t ld, vfloat16m1_t vs3, size_t vl);
+void __riscv_vmts_v_f16m1_as_e32(uint32_t *base, size_t ld, vfloat16m1_t vs3, size_t klen, size_t vl);
 
 
 /* OFP8 logical elements packed in 32-bit storage positions. */
-vfloat8e4m3m1_t __riscv_vmtl_v_f8e4m3m1_as_e32(const uint32_t *base, size_t ld, size_t vl);
+vfloat8e4m3m1_t __riscv_vmtl_v_f8e4m3m1_as_e32(const uint32_t *base, size_t ld, size_t klen, size_t vl);
 
-void __riscv_vmts_v_f8e4m3m1_as_e32(uint32_t *base, size_t ld, vfloat8e4m3m1_t vs3, size_t vl);
+void __riscv_vmts_v_f8e4m3m1_as_e32(uint32_t *base, size_t ld, vfloat8e4m3m1_t vs3, size_t klen, size_t vl);
 
 
 /* OFP4 logical elements packed in 32-bit storage positions. */
-vfloat4e2m1m1_t __riscv_vmtl_v_f4e2m1m1_as_e32(const uint32_t *base, size_t ld, size_t vl);
+vfloat4e2m1m1_t __riscv_vmtl_v_f4e2m1m1_as_e32(const uint32_t *base, size_t ld, size_t klen, size_t vl);
 
-void __riscv_vmts_v_f4e2m1m1_as_e32(uint32_t *base, size_t ld, vfloat4e2m1m1_t vs3, size_t vl);
+void __riscv_vmts_v_f4e2m1m1_as_e32(uint32_t *base, size_t ld, vfloat4e2m1m1_t vs3, size_t klen, size_t vl);
 
 
 /* Int8 logical elements packed in 32-bit storage positions. */
-vint8m1_t __riscv_vmtl_v_i8m1_as_e32(const uint32_t *base, size_t ld, size_t vl);
+vint8m1_t __riscv_vmtl_v_i8m1_as_e32(const uint32_t *base, size_t ld, size_t klen, size_t vl);
 
-void __riscv_vmts_v_i8m1_as_e32(uint32_t *base, size_t ld, vint8m1_t vs3, size_t vl);
+void __riscv_vmts_v_i8m1_as_e32(uint32_t *base, size_t ld, vint8m1_t vs3, size_t klen, size_t vl);
 
 
 /* Int4 logical elements packed in 32-bit storage positions. */
-vint4m1_t __riscv_vmtl_v_i4m1_as_e32(const uint32_t *base, size_t ld, size_t vl);
+vint4m1_t __riscv_vmtl_v_i4m1_as_e32(const uint32_t *base, size_t ld, size_t klen, size_t vl);
 
-void __riscv_vmts_v_i4m1_as_e32(uint32_t *base, size_t ld, vint4m1_t vs3, size_t vl);
+void __riscv_vmts_v_i4m1_as_e32(uint32_t *base, size_t ld, vint4m1_t vs3, size_t klen, size_t vl);
 ----
 
 Storage-width-qualified intrinsics are defined for `vmtl.v` and `vmts.v`.
@@ -4499,15 +4747,15 @@ Representative alternate-format transposing examples are:
 [source,c]
 ----
 /* OFP8 natural-storage transposing load/store: SEW=8. */
-vfloat8e4m3m1_t __riscv_vmttl_v_f8e4m3m1(const uint8_t *base, size_t ld, size_t vl);
+vfloat8e4m3m1_t __riscv_vmttl_v_f8e4m3m1(const uint8_t *base, size_t ld, size_t klen, size_t vl);
 
-void __riscv_vmtts_v_f8e4m3m1(uint8_t *base, size_t ld, vfloat8e4m3m1_t vs3, size_t vl);
+void __riscv_vmtts_v_f8e4m3m1(uint8_t *base, size_t ld, vfloat8e4m3m1_t vs3, size_t klen, size_t vl);
 
 
 /* BF16 natural-storage transposing load/store: SEW=16. */
-vbfloat16m1_t __riscv_vmttl_v_bf16m1(const __bf16 *base, size_t ld, size_t vl);
+vbfloat16m1_t __riscv_vmttl_v_bf16m1(const __bf16 *base, size_t ld, size_t klen, size_t vl);
 
-void __riscv_vmtts_v_bf16m1(__bf16 *base, size_t ld, vbfloat16m1_t vs3, size_t vl);
+void __riscv_vmtts_v_bf16m1(__bf16 *base, size_t ld, vbfloat16m1_t vs3, size_t klen, size_t vl);
 ----
 
 The C intrinsic API does not define transposing forms for packed-narrow
@@ -4531,8 +4779,10 @@ When an immediate `KLEN` override is required, an `_K{N}` variant
 encodes the requested value, where `N` ∈ {`1`, `2`, `4`, `8`, `16`, `32`,
 `64`}, directly in the intrinsic name. The compiler can statically verify
 that `N` is an encodable nonzero `KLEN` value and can place its
-corresponding three-bit encoding in the instruction-immediate field; no
-runtime `KLEN` argument is required.
+corresponding three-bit encoding in the instruction-immediate field. These
+forms retain their existing signatures and do not accept a `klen`
+argument. The `_K{N}` value is exact and does not depend on the incoming
+`vtype.klen` value.
 
 Encodability, architectural permissibility, and implementation support are
 distinct. An encodable `N` may be architecturally impermissible for the
@@ -4586,18 +4836,21 @@ packed within it.
 [source,c]
 --
 /* vmtl.v masked: */
-vint8m1_t  __riscv_vmtl_v_i8m1_m  (vbool8_t mask,  const int8_t  *base, size_t ld, size_t vl);
-vint32m1_t __riscv_vmtl_v_i32m1_m (vbool32_t mask, const int32_t *base, size_t ld, size_t vl);
+vint8m1_t  __riscv_vmtl_v_i8m1_m  (vbool8_t mask,  const int8_t  *base, size_t ld, size_t klen, size_t vl);
+vint32m1_t __riscv_vmtl_v_i32m1_m (vbool32_t mask, const int32_t *base, size_t ld, size_t klen, size_t vl);
 
 /* SEW=32, LMUL=2: mask ratio is 32/2 = 16. */
-vint32m2_t __riscv_vmtl_v_i32m2_m (vbool16_t mask, const int32_t *base, size_t ld, size_t vl);
+vint32m2_t __riscv_vmtl_v_i32m2_m (vbool16_t mask, const int32_t *base, size_t ld, size_t klen, size_t vl);
 /* vmts.v masked: */
-void __riscv_vmts_v_i8m1_m  (vbool8_t mask,  int8_t  *base, size_t ld, vint8m1_t  vs3, size_t vl);
-void __riscv_vmts_v_i32m1_m (vbool32_t mask, int32_t *base, size_t ld, vint32m1_t vs3, size_t vl);
+void __riscv_vmts_v_i8m1_m  (vbool8_t mask,  int8_t  *base, size_t ld, vint8m1_t  vs3,
+    size_t klen, size_t vl);
+void __riscv_vmts_v_i32m1_m (vbool32_t mask, int32_t *base, size_t ld, vint32m1_t vs3,
+    size_t klen, size_t vl);
 /* vmttl.v masked: */
-vint32m1_t __riscv_vmttl_v_i32m1_m (vbool32_t mask, const int32_t *base, size_t ld, size_t vl);
+vint32m1_t __riscv_vmttl_v_i32m1_m (vbool32_t mask, const int32_t *base, size_t ld, size_t klen, size_t vl);
 /* vmtts.v masked: */
-void __riscv_vmtts_v_i32m1_m (vbool32_t mask, int32_t *base, size_t ld, vint32m1_t vs3, size_t vl);
+void __riscv_vmtts_v_i32m1_m (vbool32_t mask, int32_t *base, size_t ld, vint32m1_t vs3,
+    size_t klen, size_t vl);
 --
 
 The `_K{N}` (immediate-KLEN) and `_m` (masked) qualifiers are orthogonal
@@ -4619,28 +4872,35 @@ element width:
 ----
 /* FP16 logical elements in SEW=32 storage, LMUL=1:
    mask ratio is 32/1 = 32. */
-vfloat16m1_t __riscv_vmtl_v_f16m1_as_e32_m(vbool32_t mask, const uint32_t *base, size_t ld, size_t vl);
+vfloat16m1_t __riscv_vmtl_v_f16m1_as_e32_m(vbool32_t mask, const uint32_t *base, size_t ld,
+    size_t klen, size_t vl);
 
 /* FP16 logical elements in SEW=32 storage, LMUL=2:
    mask ratio is 32/2 = 16. */
-vfloat16m2_t __riscv_vmtl_v_f16m2_as_e32_m(vbool16_t mask, const uint32_t *base, size_t ld, size_t vl);
+vfloat16m2_t __riscv_vmtl_v_f16m2_as_e32_m(vbool16_t mask, const uint32_t *base, size_t ld,
+    size_t klen, size_t vl);
 
 /* An immediate KLEN qualifier does not change the mask ratio. */
 vfloat16m1_t __riscv_vmtl_v_f16m1_as_e32_K4_m(vbool32_t mask, const uint32_t *base, size_t ld, size_t vl);
 ----
 
 Example: loading FP16 input tiles for an FP16-by-FP16 to FP32
-widening multiply-accumulate can keep `SEW=32` for both the tile
-load and the multiply-accumulate instruction.
+widening multiply-accumulate uses `SEW=32` for both transfers and the
+computation. Here, `klen` is an explicit scalar holding the exact
+supported value used for the panel layout, not an incoming hardware
+setting. This code path is selected only when that value gives
+`EMUL_C=16` at `SEW=32`, matching the type of `c`:
+
+    VLEN / (32 * KLEN * KLEN) = 16.
 
 [source,c]
 ----
-/* vtype has SEW=32, LMUL=1, and the desired klen. */
+/* Each call specifies its own geometry; A/B transfers use LMUL=1. */
 /* Each 32-bit storage element contains two packed FP16 values. */
 
-vfloat16m1_t a = __riscv_vmtl_v_f16m1_as_e32(A_packed, lda_in_e32, vl_in_e32);
+vfloat16m1_t a = __riscv_vmtl_v_f16m1_as_e32(A_packed, lda_in_e32, klen, vl_in_e32);
 
-vfloat16m1_t b = __riscv_vmtl_v_f16m1_as_e32(B_packed, ldb_in_e32, vl_in_e32);
+vfloat16m1_t b = __riscv_vmtl_v_f16m1_as_e32(B_packed, ldb_in_e32, klen, vl_in_e32);
 
 c = __riscv_vfwmmacc_vv_f32m16_f16m1(c, a, b, vl_in_e32);
 ----
@@ -5009,8 +5269,12 @@ favors compiler intrinsics.
 The recommended approach for writing portable code with IME intrinsics is to
 package multiple code paths in the same executable, each optimized for a
 specific `EMUL_C` value.
-The appropriate code path is then selected at run time based on the result of
-`vsetvl` and the computed value of `EMUL_C = VLEN / (SEW × KLEN²)`.
+The appropriate code path may be selected at run time using a SEW-qualified
+KLEN selector and the computed value of
+`EMUL_C = VLEN / (SEW × KLEN²)`. The selector supplies a scalar value for
+dispatch, not a persistent hardware mode. Each computational intrinsic
+executes with the geometry implied by its types and the execution-time
+VLEN.
 
 ==== Encoding-map legality overview
 
