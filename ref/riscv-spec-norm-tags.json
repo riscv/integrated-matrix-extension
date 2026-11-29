@@ -9137,6 +9137,18 @@
                         "tags": []
                       },
                       {
+                        "title": "Companion microkernel using IME and RVV intrinsics",
+                        "id": "integrated-matrix-intrinsic-microkernel",
+                        "children": [],
+                        "tags": []
+                      },
+                      {
+                        "title": "Companion microkernel using IME tile loads and stores",
+                        "id": "integrated-matrix-rowmajor-microkernel",
+                        "children": [],
+                        "tags": []
+                      },
+                      {
                         "title": "Implementation support choices for tile geometry (KLEN and EMUL_C)",
                         "id": "_implementation_support_choices_for_tile_geometry_klen_and_emul_c",
                         "children": [],
