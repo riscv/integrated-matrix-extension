@@ -1322,9 +1322,11 @@ A and B input tiles, it does not change the physical C accumulator tile
 shape or `EMUL_C`. This allows an implementation to reuse the same C
 accumulator datapath across different A/B register-group sizes.
 
-For example, an implementation can process an `LMUL > 1` operation as an
-ordered sequence of `LMUL=1` steps, while preserving the architectural
-result defined by this specification.
+An implementation may schedule an operation in register-sized pieces,
+provided that it preserves the arithmetic behavior selected for the
+instruction's full `LMUL`, including the group boundaries and rounding
+points in <<accumulation-and-rounding-model>>. Physical register boundaries
+do not require a group to end or the running C accumulator to be rounded.
 ====
 
 <<tile-dimensions>> shows how the tile dimensions follow from `VLEN`,
@@ -2312,7 +2314,7 @@ The valid mixed-format combinations are listed in <<tbl-fp-encoding-map>>.
 
 Each A×B element product is defined by the exact mathematical product of the corresponding input values, regardless of whether `fmt_A` equals `fmt_B`.
 The floating-point result of the overall matrix multiply-accumulate operation, including any intermediate rounding, grouping, and partial-sum formation, is then determined according to <<arithmetic-considerations>>.
-In particular, the implementation-defined mapping from (`SEW`, `W`, `klen`) to (`G`, `psm`, `rnd`) determines how exact products are grouped into partial sums and whether those partial sums are rounded before accumulation into C.
+In particular, the implementation-defined mapping from (`SEW`, `W`, `klen`, `LMUL`) to (`G`, `psm`, `rnd`) determines how exact products are grouped into partial sums and whether those partial sums are rounded before accumulation into C.
 
 [NOTE]
 ====
@@ -2487,41 +2489,36 @@ That term is the exact mathematical product of the corresponding input values.
 [#accumulation-and-rounding-model]
 ===== Accumulation and rounding model (floating-point)
 
-The resulting value of element C~i,j~ for any given `LMUL` must match the value computed by applying a series of multiply-accumulate instructions with `LMUL=1`, in increasing order of vector-register indices.
-Therefore, it is enough to specify the result of the computation
+An implementation partitions the `KLEN` × `LMUL` sub-dot-products for
+each output element into consecutive groups of `G` sub-dot-products.
+Groups are defined over the full logical K range of the instruction and
+may cross input vector-register boundaries. The implementation selects
+`G`, `psm`, and `rnd` for the instruction's (`SEW`, `W`, `klen`, `LMUL`)
+configuration, using the disclosure rules below.
 
-[%unbreakable]
-====
-[.text-center]
-C~i,j~ ← C~i,j~ + `SUM`~k=0~^`KLEN`×`W`−1^ A~tile~[i,k] × B~tile~^T^[k,j]
-====
-
-An implementation partitions the `KLEN` sub-dot-products for each output element into consecutive groups of `G` sub-dot-products.
-The implementation-defined grouping factor `G` is applied separately within each `LMUL=1` step, so that a group shall not cross the boundary between two consecutive `LMUL=1` steps.
-For unscaled floating-point multiply-accumulate instructions, every group within an `LMUL=1` step has exactly `G` sub-dot-products, and the number of groups in the computation of C~i,j~ above is `KLEN` ÷ `G`.
-For microscaled instructions, additional microscaling block boundaries apply; see <<integrated-matrix-mx-shortened-groups>>.
+For unscaled floating-point multiply-accumulate instructions, every group
+has exactly `G` sub-dot-products, and the number of groups per output
+element is (`KLEN` × `LMUL`) ÷ `G`. For microscaled instructions,
+microscaling block boundaries additionally split these groups; see
+<<integrated-matrix-mx-shortened-groups>>.
 
 *Order of group accumulation.* For each active output element C~i,j~,
 the contributions from successive groups shall be accumulated in increasing
 order of the first logical K index of each group.
 
-For unscaled floating-point multiply-accumulate instructions, the `LMUL=1`
-steps are processed in increasing order of the input vector-register
-indices. Within each step, groups are processed in increasing order of
-their starting sub-dot-product indices: `0, G, 2G, ..., KLEN-G`, numbered
-relative to the beginning of that step. All group contributions from one
-step are accumulated before any group contribution from the next step.
+For unscaled floating-point multiply-accumulate instructions, groups are
+processed in increasing order of their starting sub-dot-product indices:
+`0, G, 2G, ..., KLEN × LMUL - G`, numbered from the beginning of the
+instruction's full logical K range.
 
 For microscaled floating-point-input instructions, groups are formed
-within the intersections of microscaling blocks and `LMUL=1` steps, as
-specified in <<integrated-matrix-mx-shortened-groups>>. Microscaling blocks
-are processed in increasing logical K order. Within each block, the
-nonempty intersections with `LMUL=1` steps are processed in increasing
-logical K order. Within each intersection, groups are processed in
-increasing order of their starting sub-dot-product indices. The resulting
-group contributions are therefore also accumulated in increasing logical
-K order, subject to the scale-NaN early-termination rules in
-<<integrated-matrix-fp-special-values-fflags>>.
+by intersecting these nominal `G`-sized groups with microscaling blocks,
+as specified in <<integrated-matrix-mx-shortened-groups>>. Microscaling
+blocks are processed in increasing logical K order. Within each block,
+the nonempty group intersections are processed in increasing logical K
+order. The resulting group contributions are therefore also accumulated
+in increasing logical K order, subject to the scale-NaN early-termination
+rules in <<integrated-matrix-fp-special-values-fflags>>.
 
 This requirement specifies the accumulation order _between groups_. The
 formation of each group's partial sum, including any permitted
@@ -2531,7 +2528,8 @@ below.
 `G` must satisfy:
 
 * `G` is a power of two;
-* `1 ≤ G ≤ KLEN`. Since both `KLEN` and `G` are powers of two, `G` divides `KLEN`.
+* `1 ≤ G ≤ KLEN × LMUL`. Since `KLEN`, `LMUL`, and `G` are powers of two,
+  `G` divides `KLEN` × `LMUL`.
 
 * For unscaled instructions, each group contains exactly `G`
   sub-dot-products and therefore defines a dot product of two vectors with
@@ -2549,7 +2547,7 @@ below.
    reduction receives the exact products in the canonical increasing-K order
    defined below and may be order-sensitive. It may use any internal
    representation chosen by the implementation. An implementation that
-   supports `psm=1` for a given (`SEW`, `W`, `klen`) shall publish, alongside
+   supports `psm=1` for a given (`SEW`, `W`, `klen`, `LMUL`) shall publish, alongside
    its (`G`, `psm`, `rnd`) disclosure, the specific reduction algorithm and the
    values of any parameters it takes. Two implementations are bit-exactly
    compatible at `psm=1` only if both disclose the same algorithm, ordering
@@ -2593,7 +2591,7 @@ Here, round~`frm`~ rounds to the C accumulator format using the rounding mode
 specified by `frm`. Each update uses the rounded accumulator value produced
 by the immediately preceding group; the first update uses the
 pre-instruction value of C~i,j~. The accumulator is not reinitialized at an
-`LMUL=1` step boundary or a microscaling block boundary.
+input vector-register boundary or a microscaling block boundary.
 
 Consequently, `rnd=xct` eliminates the rounding of an individual partial
 sum before its addition, but does not eliminate the rounding of the
@@ -2635,7 +2633,7 @@ This two-stage rounding can differ from an accumulation performed with the
 exact partial sum.
 
 When `rnd=xct`, the partial sum `S` is not rounded to the C accumulator
-format before accumulation. The exact internal partial sum is accumulated
+format before accumulation. The internal partial sum is accumulated
 directly into C~i,j~, so the intermediate rounding point is
 eliminated.
 
@@ -2652,18 +2650,37 @@ is not practical, `rnd=rto` is generally preferable to `rnd=frm` for
 reducing double-rounding effects.
 ====
 
+[NOTE]
+====
+For an unscaled instruction with `G = KLEN × LMUL`, there is one partial
+sum and one update to each active C element. With `psm=0` and `rnd=xct`,
+finite inputs therefore produce the exact sum of products plus the initial
+C value, followed by one final rounding to the C accumulator format.
+With `rnd=frm` or `rnd=rto`, the partial sum is rounded before that update;
+with `psm=1`, the disclosed reduction may itself be non-exact. Microscaling
+block boundaries still split groups even when `G = KLEN × LMUL`.
+====
+
 The values of `G`, `psm`, and `rnd` supported by an implementation may depend
-on `SEW`, `W`, and `klen`.
+on `SEW`, `W`, `klen`, and `LMUL`.
 
 An implementation must disclose all supported combinations by publishing a
-table of its mappings from (`SEW`, `W`, `klen`) to
+table of its mappings from (`SEW`, `W`, `klen`, `LMUL`) to
 (`G`, `psm`, `rnd`).
 
-For a given (`SEW`, `W`, `klen`) entry, the disclosed
+For a given (`SEW`, `W`, `klen`, `LMUL`) entry, the disclosed
 (`G`, `psm`, `rnd`) tuple applies uniformly to every legal floating-point
 input-format combination, C accumulator format, and unscaled or microscaled
-operation having that geometry. The `bs` setting does not select a different
-tuple.
+operation having those configuration values. The `bs` setting does not
+select a different tuple.
+
+Different `LMUL` values may select different `G`, `psm`, or `rnd` values
+and, for `psm=1`, different disclosed reduction algorithms or parameters.
+The resulting C values are not required to match those produced by a
+sequence of otherwise corresponding instructions with different `LMUL`
+values covering the same logical products. This applies even when both
+configurations select `psm=0`: exact partial-sum formation does not remove
+the rounding of C after each group or any rounding selected by `rnd`.
 
 This mapping applies only to floating-point-input instructions evaluated
 through the floating-point grouping and partial-sum model. The integer-input
@@ -2679,10 +2696,16 @@ disclosed (`G`, `psm`, `rnd`) tuple.
 For each entry with `psm=1`, the disclosure must additionally identify the
 reduction algorithm and the values of any parameters it takes.
 
-For each (`SEW`, `W`, `klen`) entry with `psm=1`, the implementation-specific
+For each (`SEW`, `W`, `klen`, `LMUL`) entry with `psm=1`, the implementation-specific
 architectural disclosure is complete only when it includes a SAIL fragment
 that provides a concrete definition of `fp_disclosed_reduce_group` and of any
 companion functions referenced by it for that entry.
+
+The shared pseudocode supplies the actual group length and the complete
+(`SEW`, `W`, `klen`, `LMUL`) configuration explicitly to this function.
+The disclosed reduction uses the entry for the enclosing instruction's
+`LMUL`, including when a group spans input vector-register boundaries or
+is shortened by a microscaling block boundary.
 
 The SAIL fragment shall cover every legal combination of `fmt_A`, `fmt_B`,
 and `fmt_C` represented by that entry, and both unscaled and microscaled
@@ -2692,9 +2715,10 @@ be defined or derived unambiguously by the disclosure.
 The disclosed reduction shall define behavior for every actual group length
 that can occur for that entry. For unscaled instructions, the actual group
 length is always `G`. For microscaled instructions, the actual group length
-may be any value `g_len` such that `1 ≤ g_len ≤ G`, because groups are
-shortened at microscaling block boundaries as described in
-<<integrated-matrix-mx-shortened-groups>>.
+`g_len` is the size of a nonempty intersection between a nominal group and
+a microscaling block, as described in
+<<integrated-matrix-mx-shortened-groups>>. Thus `1 ≤ g_len ≤ G`; the
+disclosure shall cover every intersection size that can occur for the entry.
 
 For every full or shortened group, the exact products supplied to
 `fp_disclosed_reduce_group` are ordered by increasing logical K index, from
@@ -2757,7 +2781,7 @@ specification and reproduces the implementation's result bits and accrued
 
 The floating-point result and accrued exception flags of a matrix
 multiply-accumulate instruction are fully architecturally determined once
-the implementation's supported mapping from (`SEW`, `W`, `klen`) to
+the implementation's supported mapping from (`SEW`, `W`, `klen`, `LMUL`) to
 (`G`, `psm`, `rnd`) is known and, for every entry with `psm=1`, the
 implementation's complete architectural disclosure for the reduction
 algorithm is available.
@@ -2769,8 +2793,8 @@ additional rounding of the partial sum `S` occurs before that final
 accumulation.
 
 For microscaled instructions, the number of group updates is the number of
-actual groups produced by the microscaling-block and `LMUL=1`-step
-intersections described in <<integrated-matrix-mx-shortened-groups>>. It
+nonempty intersections between nominal `G`-sized groups and microscaling
+blocks described in <<integrated-matrix-mx-shortened-groups>>. It
 need not equal (`KLEN` × `LMUL`) ÷ `G`. The combined E8M0 exponent is applied
 to the internal partial sum before the rounding selected by `rnd`.
 Scaling introduces no separate rounding point. When `rnd=frm` or
@@ -2787,7 +2811,7 @@ and `p`/`e` by the input format(s). Thus, unscaled and other full-length
 groups use `n = G × W`, while a shortened microscaled group uses the
 corresponding smaller value `n = g_len × W`.
 
-The standard RVBNA description includes a terminal round-to-odd step that produces a value in the result format. When an implementation discloses RVBNA as its `psm=1` algorithm, that terminal round-to-odd is taken only if it also discloses `rnd=rto` for the same (`SEW`, `W`, `klen`); otherwise the rounding implied by the disclosed `rnd` value applies in its place. Most implementations that adopt RVBNA are therefore expected to also disclose `rnd=rto`.
+The standard RVBNA description includes a terminal round-to-odd step that produces a value in the result format. When an implementation discloses RVBNA as its `psm=1` algorithm, that terminal round-to-odd is taken only if it also discloses `rnd=rto` for the same (`SEW`, `W`, `klen`, `LMUL`); otherwise the rounding implied by the disclosed `rnd` value applies in its place. Most implementations that adopt RVBNA are therefore expected to also disclose `rnd=rto`.
 For microscaled operations, this terminal rounding is applied after the
 exact scale adjustment, at the separate `rnd` step.
 
@@ -2802,10 +2826,14 @@ For input element widths of 32 bits or greater, compatibility with the analogous
 
 In a *systolic-array* datapath, `G` is typically 1: each sub-dot-product is rounded and added to C immediately, yielding `KLEN` × `LMUL` rounding additions per output element.
 
-In an *outer-product* datapath, `G` is typically on the order of `KLEN` (e.g., `KLEN`, `KLEN`÷2, `KLEN`÷4, or `KLEN`÷8): multiple sub-dot-products are accumulated at extended internal precision before a single rounding and C addition.
+In an *outer-product* datapath, multiple sub-dot-products can be accumulated
+at extended internal precision before a single rounding and C addition.
+The disclosed `G` may extend across input registers, up to
+`KLEN` × `LMUL`, allowing the implementation to combine more products
+before updating C when `LMUL > 1`.
 This significantly reduces the number of expensive full-precision additions.
 
-Portable software must not assume a particular mapping from (`SEW`, `W`, `klen`) to (`G`, `psm`, `rnd`) unless that mapping has been disclosed by the implementation.
+Portable software must not assume a particular mapping from (`SEW`, `W`, `klen`, `LMUL`) to (`G`, `psm`, `rnd`) unless that mapping has been disclosed by the implementation.
 
 The rounding of partial sum `S` is optional in order to match established practices in industry and other RISC-V matrix extensions.
 ====
@@ -2814,7 +2842,7 @@ Two conforming implementations may produce floating-point results that differ fo
 Bit-exact reproducibility of floating-point matrix multiply-accumulate
 results and accrued exception flags across different implementations is
 therefore guaranteed only when both implementations support the same
-(`SEW`, `W`, `klen`) to (`G`, `psm`, `rnd`) mapping and, at any `psm=1`
+(`SEW`, `W`, `klen`, `LMUL`) to (`G`, `psm`, `rnd`) mapping and, at any `psm=1`
 entry, also disclose the same reduction algorithm with the same parameters
 and the same exception-flag behavior.
 
@@ -2828,7 +2856,7 @@ the architectural result of an instruction consists of both:
 * the accrued floating-point exception flags written to `fflags`.
 
 For a given implementation disclosure, including the disclosed
-(`SEW`, `W`, `klen`) to (`G`, `psm`, `rnd`) mapping and any complete
+(`SEW`, `W`, `klen`, `LMUL`) to (`G`, `psm`, `rnd`) mapping and any complete
 `psm=1` architectural disclosure, the final destination register contents
 and the final accrued `fflags` value are architecturally determined.
 
@@ -3068,7 +3096,7 @@ early-termination rules above.
 [#integrated-matrix-mx-shortened-groups]
 ===== Arithmetic considerations and shortened groups
 
-The computation of C~i,j~ follows the grouping, partial-sum,
+The floating-point-input computation of C~i,j~ follows the grouping, partial-sum,
 scaling, rounding, and final-accumulation rules of
 <<accumulation-and-rounding-model>>, with the additional constraint that
 a group shall not cross a microscaling block boundary.
@@ -3079,39 +3107,42 @@ index `s`, the scalar K interval covered by the block is:
     blk_k_lo = s × block_size
     blk_k_hi = min(blk_k_lo + block_size, K_eff) - 1
 
-The computation is also defined as repeated `LMUL=1` steps, in increasing
-register-index order. For `LMUL=1` step `step`, the scalar K interval is:
+Nominal groups are defined over the full logical K range of the
+instruction. For nominal group index `q`, where
+`0 ≤ q < (KLEN × LMUL) ÷ G`, the scalar K interval is:
 
-    step_k_lo = step × KLEN × W
-    step_k_hi = step_k_lo + KLEN × W - 1
+    grp_k_lo = q × G × W
+    grp_k_hi = grp_k_lo + G × W - 1
 
-For each output element, the instruction processes the intersection of the
-current microscaling block and the current `LMUL=1` step:
+For each output element, the instruction processes microscaling blocks in
+increasing logical K order. Within each block, it processes the nonempty
+intersections with nominal groups in increasing `q` order:
 
-    int_k_lo = max(step_k_lo, blk_k_lo)
-    int_k_hi = min(step_k_hi, blk_k_hi)
+    int_k_lo = max(grp_k_lo, blk_k_lo)
+    int_k_hi = min(grp_k_hi, blk_k_hi)
 
-If `int_k_lo > int_k_hi`, that block/step pair contributes no products.
+If `int_k_lo > int_k_hi`, that block/group pair contributes no products.
 
-Otherwise, the intersected scalar K interval is converted to sub-dot-product
-indices relative to the `LMUL=1` step:
+Otherwise, the intersection is one actual group. Its starting
+sub-dot-product index `g0` is global to the instruction, and its actual
+length `g_len` is:
 
-    subdot_lo = (int_k_lo - step_k_lo) ÷ W
-    subdot_hi = (int_k_hi - step_k_lo) ÷ W
+    g0 = int_k_lo ÷ W
+    g_len = (int_k_hi - int_k_lo + 1) ÷ W
 
-The sub-dot-products in this interval are partitioned into consecutive
-groups of up to `G` sub-dot-products. For a group beginning at sub-dot-product
-index `g0`, the actual group length is:
-
-    g_len = min(G, subdot_hi - g0 + 1)
+For the defined microscaled instructions, each scale-block size is
+divisible by `W`, so every nonempty intersection contains whole
+sub-dot-products.
 
 Thus:
 
 * `1 ≤ g_len ≤ G`;
-* groups do not cross `LMUL=1` step boundaries;
-* groups do not cross microscaling block boundaries; and
-* the final group in an intersected block/step interval may contain fewer
-  than `G` sub-dot-products.
+* groups may cross input vector-register boundaries;
+* groups do not cross nominal `G`-sized group boundaries;
+* groups do not cross microscaling block boundaries, even when adjacent
+  blocks have the same scale values; and
+* a scale-block boundary may shorten an actual group to fewer than `G`
+  sub-dot-products.
 
 A group of actual length `g_len` contains `g_len × W` scalar products. The
 group dot-product is reduced into an internal partial sum `S` according to
@@ -3123,7 +3154,7 @@ For `psm=0`, the exact-reduction rule applies to the actual group length
 For `psm=1`, the implementation-specific architectural disclosure shall
 define the reduction result and exception-flag behavior for every actual
 group length `g_len` that can occur for the disclosed
-(`SEW`, `W`, `klen`) entry. The exact products for each such group are
+(`SEW`, `W`, `klen`, `LMUL`) entry. The exact products for each such group are
 supplied in increasing logical K order. In particular, the disclosed SAIL
 fragment shall neither assume that every microscaled group has length exactly
 `G` nor leave any order-dependent behavior unspecified.
@@ -3152,13 +3183,16 @@ C~i,j~ ← round~`frm`~(C~i,j~ + S).
 [NOTE]
 ====
 For unscaled floating-point multiply-accumulate instructions, the only
-group boundary inside an `LMUL=1` step is the grouping factor `G`, and
-groups always have length `G`.
+group boundaries are the nominal `G`-sized group boundaries over the full
+instruction, and groups always have length `G`.
 
 For microscaled instructions, scale-block boundaries are additional group
-boundaries. These boundaries may cut across the `LMUL=1` step structure,
-so the final group in an intersected block/step interval may be shorter
-than `G`.
+boundaries. A disclosed `G` may exceed the number of sub-dot-products in
+one scale block; the actual groups are then shortened by those boundaries.
+For example, with `KLEN=4`, `LMUL=4`, `W=2`, and `G=16`, an unscaled
+operation has one group of 32 scalar products. A microscaled operation
+with 16-element blocks instead has two actual groups, each with
+`g_len=8`. Input vector-register boundaries introduce no additional split.
 ====
 
 ===== Scale layout in `v0`
@@ -6431,6 +6465,9 @@ val fp_internal_add : (fp_internal, fp_internal) -> fp_internal
 // accumulator format. These formats provide the significand and exponent
 // widths, and any other format-dependent parameters, that the disclosed
 // algorithm may need. g_len and W give the term count (g_len x W).
+// The configuration inputs SEW, W, klen, and LMUL identify the enclosing
+// instruction's disclosed entry. They retain the full instruction values
+// when a group is shortened or crosses an input vector-register boundary.
 //
 // The list presents the products in increasing logical K order. The
 // disclosed reduction may be order-sensitive and may reassociate, pair, or
@@ -6443,7 +6480,10 @@ val fp_internal_add : (fp_internal, fp_internal) -> fp_internal
 // producing different numerical results or different accrued fflags may
 // both be conforming, provided each discloses its algorithm, ordering
 // behavior, parameters, and exception-flag behavior.
-val fp_disclosed_reduce_group : (list(fp_internal), fp_fmt, fp_fmt, fp_fmt, int, int) -> fp_internal
+// Argument order: products, fmt_A, fmt_B, fmt_C, g_len, SEW, W, klen, LMUL.
+val fp_disclosed_reduce_group :
+  (list(fp_internal), fp_fmt, fp_fmt, fp_fmt,
+   int, int, int, int, int) -> fp_internal
 
 // The product-gathering loop below prepends each newly computed product.
 // Reverse that temporary list once so fp_disclosed_reduce_group receives the
@@ -6462,26 +6502,25 @@ function fp_reverse_products(xs) =
 
 
 // Group partial sum S for one output element.
-// The group lies within one LMUL=1 step, identified by step, and begins
-// at sub-dot-product index g0 within that step. Each sub-dot-product
+// The group begins at global sub-dot-product index g0 in the instruction
+// and may cross input vector-register boundaries. Each sub-dot-product
 // contributes W scalar products, so the actual group corresponds to a dot
 // product of two vectors with g_len × W elements.
 //
 // For unscaled FP GEMM, callers pass g_len = G. For microscaled FP GEMM,
-// callers may pass any g_len with 1 <= g_len <= G, because groups are not
-// permitted to cross microscaling block boundaries.
+// callers pass the actual intersection length, with 1 <= g_len <= G,
+// because groups are not permitted to cross microscaling block boundaries.
 //
 // The returned value S has not yet been rounded to the C accumulator format;
 // any such rounding is handled separately according to rnd.
 function fp_group_sum(i : int, j : int,
-                      step : int, g0 : int, g_len : int,
+                      g0 : int, g_len : int,
                       g : gemm_geom,
                       fmt_A : fp_fmt, fmt_B : fp_fmt, fmt_C : fp_fmt,
                       psm : psm_mode,
                       vs1 : regidx, vs2 : regidx) -> fp_internal = {
-  let k_base : int = step * g.klen * g.W;
-  let k_lo   : int = k_base + g0 * g.W;
-  let k_hi   : int = k_base + (g0 + g_len) * g.W - 1;
+  let k_lo : int = g0 * g.W;
+  let k_hi : int = (g0 + g_len) * g.W - 1;
 
   match psm {
     PSM_EXACT => {
@@ -6517,7 +6556,8 @@ function fp_group_sum(i : int, j : int,
         prods_rev = prod :: prods_rev
       };
       let prods : list(fp_internal) = fp_reverse_products(prods_rev);
-      fp_disclosed_reduce_group(prods, fmt_A, fmt_B, fmt_C, g_len, g.W)
+      fp_disclosed_reduce_group(prods, fmt_A, fmt_B, fmt_C,
+                                g_len, g.EEW_C, g.W, g.klen, g.LMUL)
     }
   }
 }
@@ -6526,11 +6566,11 @@ function fp_group_sum(i : int, j : int,
 enum rnd_mode = { RND_FRM, RND_RTO, RND_XCT }
 
 // Abstract implementation-defined parameters for FP group semantics.
-// These correspond to the disclosed mapping from (SEW, W, klen)
-// to (G, psm, rnd).
-val get_fp_grouping : (int, int, int) -> int
-val get_fp_psm      : (int, int, int) -> psm_mode
-val get_fp_rnd      : (int, int, int) -> rnd_mode
+// These correspond to the disclosed mapping from (SEW, W, klen, LMUL)
+// to (G, psm, rnd). Arguments are SEW, W, klen, and LMUL.
+val get_fp_grouping : (int, int, int, int) -> int
+val get_fp_psm      : (int, int, int, int) -> psm_mode
+val get_fp_rnd      : (int, int, int, int) -> rnd_mode
 
 // Round an internal FP value to the C accumulator format using frm.
 // Updates fflags according to the conversion to the C accumulator format.
@@ -6712,11 +6752,11 @@ function fp_gemm(g : gemm_geom,
                  rm : rounding_mode,
                  vs1 : regidx, vs2 : regidx, vd : regidx) -> unit = {
   check_gemm_reg_groups(g, vs1, vs2, vd);
-  let G   : int      = get_fp_grouping(g.EEW_C, g.W, g.klen);
-  let psm : psm_mode = get_fp_psm(g.EEW_C, g.W, g.klen);
-  let rnd : rnd_mode = get_fp_rnd(g.EEW_C, g.W, g.klen);
+  let G   : int      = get_fp_grouping(g.EEW_C, g.W, g.klen, g.LMUL);
+  let psm : psm_mode = get_fp_psm(g.EEW_C, g.W, g.klen, g.LMUL);
+  let rnd : rnd_mode = get_fp_rnd(g.EEW_C, g.W, g.klen, g.LMUL);
 
-  if G < 1 | G > g.klen | not(is_pow2(G)) then
+  if G < 1 | G > g.klen * g.LMUL | not(is_pow2(G)) then
     return Illegal_Instruction();
 
   foreach (j from 0 to (g.NLEN - 1)) {
@@ -6724,23 +6764,19 @@ function fp_gemm(g : gemm_geom,
       let c_flat : int        = mat_C_idx(i, j, g.NLEN_MAX, g.EMUL_C, g.klen, g.epr_C);
       var acc : bits(g.EEW_C) = read_single_element(g.EEW_C, c_flat, vd);
 
-      // The semantics for LMUL > 1 are defined as repeated application
-      // of the LMUL = 1 computation, in increasing register-index order.
-      foreach (step from 0 to (g.LMUL - 1)) {
+      // Groups cover the full instruction in increasing logical K order.
+      // A group may span input registers; G divides klen * LMUL.
+      foreach (g0 from 0 to (g.klen * g.LMUL - 1) by G) {
+        let S : fp_internal =
+          fp_group_sum(i, j, g0, G,
+                       g, fmt_A, fmt_B, fmt_C, psm,
+                       vs1, vs2);
 
-        // Each LMUL = 1 step contains klen sub-dot-products.
-        foreach (g0 from 0 to (g.klen - 1) by G) {
-          let S : fp_internal =
-            fp_group_sum(i, j, step, g0, G,
-                         g, fmt_A, fmt_B, fmt_C, psm,
-                         vs1, vs2);
-
-          match round_group_sum(S, rnd, g.EEW_C, fmt_C, rm) {
-            Some(S_bits) =>
-              acc = fp_add(acc, S_bits, g.EEW_C, fmt_C, rm),
-            None() =>
-              acc = fp_add_internal(acc, S, g.EEW_C, fmt_C, rm)
-          }
+        match round_group_sum(S, rnd, g.EEW_C, fmt_C, rm) {
+          Some(S_bits) =>
+            acc = fp_add(acc, S_bits, g.EEW_C, fmt_C, rm),
+          None() =>
+            acc = fp_add_internal(acc, S, g.EEW_C, fmt_C, rm)
         }
       };
 
@@ -6763,11 +6799,11 @@ function fp_scaled_gemm(g : gemm_geom,
   let S_blocks : int = (g.K_eff + block_size - 1) / block_size;
   let R : int = g.klen * g.EEW_C / pw;
 
-  let G   : int      = get_fp_grouping(g.EEW_C, g.W, g.klen);
-  let psm : psm_mode = get_fp_psm(g.EEW_C, g.W, g.klen);
-  let rnd : rnd_mode = get_fp_rnd(g.EEW_C, g.W, g.klen);
+  let G   : int      = get_fp_grouping(g.EEW_C, g.W, g.klen, g.LMUL);
+  let psm : psm_mode = get_fp_psm(g.EEW_C, g.W, g.klen, g.LMUL);
+  let rnd : rnd_mode = get_fp_rnd(g.EEW_C, g.W, g.klen, g.LMUL);
 
-  if G < 1 | G > g.klen | not(is_pow2(G)) then
+  if G < 1 | G > g.klen * g.LMUL | not(is_pow2(G)) then
     return Illegal_Instruction();
 
   foreach (j from 0 to (g.NLEN - 1)) {
@@ -6791,42 +6827,33 @@ function fp_scaled_gemm(g : gemm_geom,
         let blk_k_lo : int = s * block_size;
         let blk_k_hi : int = min(blk_k_lo + block_size, g.K_eff) - 1;
 
-        // Process the block as repeated LMUL=1 steps, in order.
-        foreach (step from 0 to (g.LMUL - 1)) {
-          let step_k_lo : int = step * g.klen * g.W;
-          let step_k_hi : int = step_k_lo + g.klen * g.W - 1;
+        // Intersect this block with the nominal G-sized groups over
+        // the full instruction. Register boundaries do not split groups.
+        let first_group : int = blk_k_lo / (G * g.W);
+        let last_group  : int = blk_k_hi / (G * g.W);
+        foreach (q from first_group to last_group) {
+          let grp_k_lo : int = q * G * g.W;
+          let grp_k_hi : int = grp_k_lo + G * g.W - 1;
+          let int_k_lo : int = max(grp_k_lo, blk_k_lo);
+          let int_k_hi : int = min(grp_k_hi, blk_k_hi);
 
-          // Intersect this LMUL=1 step with the current scale block.
-          let int_k_lo : int = max(step_k_lo, blk_k_lo);
-          let int_k_hi : int = min(step_k_hi, blk_k_hi);
+          // The selected groups intersect this block nontrivially.
+          // All boundaries are W-aligned; g0 is a global sub-dot index.
+          // g_len is supplied to the reduction selected for the full LMUL.
+          let g0    : int = int_k_lo / g.W;
+          let g_len : int = (int_k_hi - int_k_lo + 1) / g.W;
 
-          if int_k_lo <= int_k_hi then {
-            // Convert the intersected scalar-k interval back into a
-            // sub-dot-product interval relative to this LMUL=1 step.
-            let subdot_lo : int = (int_k_lo - step_k_lo) / g.W;
-            let subdot_hi : int = (int_k_hi - step_k_lo) / g.W;
+          let S : fp_internal =
+            fp_group_sum(i, j, g0, g_len,
+                         g, fmt_A, fmt_B, fmt_C, psm,
+                         vs1, vs2);
 
-            foreach (g0 from subdot_lo to subdot_hi by G) {
-              // Groups are not permitted to cross either an LMUL=1 step boundary
-              // or a microscaling block boundary. Therefore the final group in this
-              // intersected range may contain fewer than G sub-dot-products.
-              // The actual group length g_len is part of the architectural input to
-              // fp_group_sum and to any disclosed psm=1 reduction.
-              let g_len : int = min(G, subdot_hi - g0 + 1);
-
-              let S : fp_internal =
-                fp_group_sum(i, j, step, g0, g_len,
-                             g, fmt_A, fmt_B, fmt_C, psm,
-                             vs1, vs2);
-
-              let scaled_S : fp_internal = fp_internal_scale(scale_exp, S);
-              match round_group_sum(scaled_S, rnd, g.EEW_C, fmt_C, rm) {
-                Some(S_bits) =>
-                  acc = fp_add(acc, S_bits, g.EEW_C, fmt_C, rm),
-                None() =>
-                  acc = fp_add_internal(acc, scaled_S, g.EEW_C, fmt_C, rm)
-              }
-            }
+          let scaled_S : fp_internal = fp_internal_scale(scale_exp, S);
+          match round_group_sum(scaled_S, rnd, g.EEW_C, fmt_C, rm) {
+            Some(S_bits) =>
+              acc = fp_add(acc, S_bits, g.EEW_C, fmt_C, rm),
+            None() =>
+              acc = fp_add_internal(acc, scaled_S, g.EEW_C, fmt_C, rm)
           }
         }
       };
