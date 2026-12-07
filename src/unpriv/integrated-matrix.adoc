@@ -1855,8 +1855,8 @@ encoding and read back the value that is retained.
 This `vtype`-write discovery path WARL-clamps an unsupported nonzero
 request to a supported value (see the write rules below). The
 instruction-immediate `KLEN` field of a tile load/store behaves
-_oppositely_: an unsupported nonzero immediate is not clamped and raises
-an illegal-instruction exception (see <<integrated-matrix-tile-ls-legality>>).
+_oppositely_: an unsupported nonzero immediate is not clamped, and the
+instruction encoding is reserved (see <<integrated-matrix-tile-ls-legality>>).
 For discovery, the useful path is the `vtype`-write path, because only
 that path reads back a clamped value.
 ====
@@ -1912,6 +1912,25 @@ and is also observable in an unconfigured or invalid `vtype`.
 Base Vector instructions may execute when `vtype.vill = 0` and
 `klen[2:0] = 000`; an IME instruction that requires a dynamic
 `KLEN` raises an illegal-instruction exception when `klen[2:0] = 000`.
+
+[NOTE]
+====
+For an IME instruction that takes its `KLEN` from `vtype`,
+`klen[2:0] = 000` is handled as if `vtype.vill` were 1: the configuration
+does not provide what the instruction needs, so the instruction raises an
+illegal-instruction exception, as any vector instruction does when `vill`
+is set. `000` is the architectural marker that no `KLEN` is selected, and
+the check depends only on the value of the field.
+
+A nonzero `vtype.klen` value is always supported, because the write rules
+never select an unsupported value. An unsupported nonzero `KLEN` immediate
+on a tile load or store is a reserved configuration instead
+(<<integrated-matrix-tile-ls-legality>>). Like the `vill` check, the check
+for `klen[2:0] = 000` and the reservation of an unsupported immediate
+depend only on the instruction encoding and the contents of `vtype`, not
+on the contents of a general-purpose or vector register, on `vl`, or on
+memory data.
+====
 
 [NOTE]
 ====
@@ -3577,12 +3596,13 @@ compute-time `KLEN=4` uses `K4`.
     vzip.vv  v0, v1, v2              # pair into 16-bit layout
 ----
 
-The nonzero instruction-`KLEN` field is checked exactly and is not
+The nonzero instruction-`KLEN` field requests its exact value and is not
 WARL-canonicalized, as specified in
 <<integrated-matrix-tile-ls-legality>>. If the required value is unsupported
-for the temporary configuration, a tile load using that immediate raises an
-illegal-instruction exception, and software must use another
-scale-construction strategy. Omitting the instruction-`KLEN` field and
+for the temporary configuration, the encoding of a tile load using that
+immediate is reserved. Software must therefore establish beforehand that
+the value is supported and, if it is not, use another scale-construction
+strategy. Omitting the instruction-`KLEN` field and
 relying on the dynamically selected `vtype.klen` value is insufficient
 unless software first establishes and verifies that value, because changing `SEW`
 may replace it and silently change the memory traversal performed by
@@ -3763,13 +3783,17 @@ The following rules apply to all tile load/store instructions:
 
 * If both the instruction `KLEN` field and `vtype.klen[2:0]` are zero,
   no effective `KLEN` is selected and the instruction raises an
-  illegal-instruction exception.
+  illegal-instruction exception, as for `vtype.vill = 1` (see
+  <<integrated-matrix-lambda>>).
 
 * A nonzero instruction `KLEN` field requests its exact encoded `KLEN`.
   The immediate value is not WARL-clamped and does not modify
   `vtype.klen[2:0]`. If that exact `KLEN` is not supported for the
-  current (`VLEN`, `SEW`) configuration, the instruction raises
-  an illegal-instruction exception.
+  current (`VLEN`, `SEW`) configuration, the instruction encoding is
+  reserved for that configuration. This reservation does not impose a
+  mandatory trap. Software shall not
+  execute a tile load or store whose instruction `KLEN` field requests an
+  unsupported `KLEN`.
 
 * `VL` need not be a multiple of `effective_klen * LMUL`. All values
   in the architectural range `0 ≤ VL ≤ VLMAX` are permitted; a remainder
@@ -6130,7 +6154,9 @@ function decode_ime_lmul() -> int = {
 // If neither field supplies a nonzero value, the instruction is illegal.
 //
 // A nonzero instruction immediate requests its exact value. It is not
-// WARL-clamped and it does not modify vtype.klen.
+// WARL-clamped and it does not modify vtype.klen. An unsupported immediate
+// value is reserved; this model raises an illegal-instruction exception,
+// which is one permitted outcome.
 function decode_tile_klen(klen_enc : bits(3), SEW : int) -> int = {
   let eff_klen : int =
     match decode_vklen(klen_enc) {
@@ -7922,11 +7948,12 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vtype.vlmul` does not encode `LMUL` in {1, 2, 4, 8}.
 * No effective `KLEN` is selected.
-* The effective `KLEN` is not supported for the current
-  (`VLEN`, `SEW`) configuration. A nonzero instruction `KLEN`
-  field is checked exactly and is not WARL-clamped.
 * `vd` is not aligned for `LMUL`, or its register group extends past `v31`.
 * `vm=0` and the destination register group overlaps `v0`.
+
+A nonzero instruction `KLEN` field that requests a `KLEN` not supported for
+the current (`VLEN`, `SEW`) configuration is reserved; see
+<<integrated-matrix-tile-ls-legality>>.
 
 A nonzero `vstart` value is legal and is not an illegal-instruction
 condition.
@@ -8060,10 +8087,11 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vtype.vlmul` does not encode `LMUL` in {1, 2, 4, 8}.
 * No effective `KLEN` is selected.
-* The effective `KLEN` is not supported for the current
-  (`VLEN`, `SEW`) configuration. A nonzero instruction `KLEN`
-  field is checked exactly and is not WARL-clamped.
 * `vs3` is not aligned for `LMUL`, or its register group extends past `v31`.
+
+A nonzero instruction `KLEN` field that requests a `KLEN` not supported for
+the current (`VLEN`, `SEW`) configuration is reserved; see
+<<integrated-matrix-tile-ls-legality>>.
 
 A nonzero `vstart` value is legal and is not an illegal-instruction
 condition.
@@ -8216,11 +8244,12 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vtype.vlmul` does not encode `LMUL` in {1, 2, 4, 8}.
 * No effective `KLEN` is selected.
-* The effective `KLEN` is not supported for the current
-  (`VLEN`, `SEW`) configuration. A nonzero instruction `KLEN`
-  field is checked exactly and is not WARL-clamped.
 * `vd` is not aligned for `LMUL`, or its register group extends past `v31`.
 * `vm=0` and the destination register group overlaps `v0`.
+
+A nonzero instruction `KLEN` field that requests a `KLEN` not supported for
+the current (`VLEN`, `SEW`) configuration is reserved; see
+<<integrated-matrix-tile-ls-legality>>.
 
 A nonzero `vstart` value is legal and is not an illegal-instruction
 condition.
@@ -8361,10 +8390,11 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vtype.vlmul` does not encode `LMUL` in {1, 2, 4, 8}.
 * No effective `KLEN` is selected.
-* The effective `KLEN` is not supported for the current
-  (`VLEN`, `SEW`) configuration. A nonzero instruction `KLEN`
-  field is checked exactly and is not WARL-clamped.
 * `vs3` is not aligned for `LMUL`, or its register group extends past `v31`.
+
+A nonzero instruction `KLEN` field that requests a `KLEN` not supported for
+the current (`VLEN`, `SEW`) configuration is reserved; see
+<<integrated-matrix-tile-ls-legality>>.
 
 A nonzero `vstart` value is legal and is not an illegal-instruction
 condition.
