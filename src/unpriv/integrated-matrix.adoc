@@ -258,8 +258,11 @@ configuration and geometry-query intrinsics described later in this chapter.
 
 In the assembly blocks, `a1` and `a2` hold the current A and B pointers.
 The selected branch's `stepA_bytes` and `stepB_bytes` values are held in
-`t0` and `t1`; `t2` is a scratch destination for the initial configuration
-instruction. These strides are per-load byte advances. The assembly
+`t0` and `t1`; `t2` is a scratch destination for the configuration
+instructions, and `t3` holds `vtype_k`, the `vtype` value written by
+`vsetvl`. The listing forms `vtype_k` from the fields that the initial
+`vsetvli` establishes and the `klen[2:0]` encoding of `klen` at
+`vtype[30:28]`. These strides are per-load byte advances. The assembly
 updates to `a1` and `a2` carry forward into the next iteration. For the
 full-block dimensions illustrated here, one iteration advances A by
 `M * klen` doubles and B by `N * klen` doubles.
@@ -267,26 +270,26 @@ full-block dimensions illustrated here, one iteration advances A by
 The surrounding control code establishes these bindings before entering
 the selected loop and preserves them, the accumulator registers, and the
 required vector configuration between assembly blocks. In particular,
-`VL=L`, `SEW=64`, `LMUL=1`, and the verified `KLEN` remain in effect during
-the K loop. The result remains in `v16` through `v31`; it is not returned
-through the C calling convention.
+`VL=L`, `SEW=64`, `LMUL=1`, and the `KLEN` written by the `vsetvl` remain
+in effect during the K loop. The result remains in `v16` through `v31`; it
+is not returned through the C calling convention.
 
-This assembly-oriented example requires `altfmt_A = altfmt_B = 0` on
-entry for its binary64 input operands. If either field was set by earlier
-code, the caller must clear both fields with an upper-sector `vsetvli`
-or a register-form `vsetvl` before entering the kernel, as described in
-<<integrated-matrix-altfmt-32-64>>. The initial lower-sector `vsetvli`
-establishes the base vector configuration but does not clear these
-retained input-format fields. This is an explicit entry precondition of this mixed
-assembly/intrinsic example, not a caller-maintained format-state
-requirement of the typed computational intrinsics used below.
+This assembly-oriented example requires `altfmt_A = altfmt_B = 0` for its
+binary64 input operands. The initial lower-sector `vsetvli` retains these
+input-format fields (see <<integrated-matrix-altfmt-32-64>>), but the
+`vsetvl` that establishes `KLEN` writes the complete `vtype`, including
+both fields as zero. The kernel therefore does not depend on their values
+on entry.
 
 The `requested_klen` argument is the exact semantic `KLEN` value used
 to pack both panels and must be in {`1`, `2`, `4`, `8`, `16`, `32`, `64`}.
-After establishing `SEW=64` and `LMUL=1`, the routine submits that request
-through `+__riscv_vsetklen+` and checks that the returned selected value
-equals `requested_klen` before proceeding. It uses this verified value
-for all geometry, loop-step, address, and dispatch calculations. A zero
+The routine checks with the `SEW`-qualified selector
+`+__riscv_vsetklen_e64+` that this value is supported at `SEW=64`, and then
+establishes it in `vtype` with a `vsetvl` in the assembly. It does not use
+the `KLEN` request of `+__riscv_vsetklen+`
+(<<integrated-matrix-klen-request>>): the request governs C intrinsics only
+and does not establish a `vtype` setting on which inline assembly can rely.
+It uses this verified value for all geometry, loop-step, address, and dispatch calculations. A zero
 request is not permitted by this microkernel because it does not specify a
 packing geometry. The value `L = VLEN/SEW` is derived from
 `+__riscv_ime_vlen()+` rather than supplied by the caller.
@@ -305,15 +308,19 @@ instructions), computations (`vfmmacc` instructions), and address updates.
 void microdgemm(size_t K, const double *A, const double *B,
                size_t M, size_t N, size_t requested_klen)
 {
-    /* Entry precondition: altfmt_A = altfmt_B = 0. */
     asm {                                                               // <1>
         vsetvli t2, zero, e64, m1, ta, ma
     }
 
     assert(requested_klen >= 1 && requested_klen <= 64);
     assert((requested_klen & (requested_klen - 1)) == 0);
-    const size_t klen = __riscv_vsetklen(requested_klen);
+    const size_t klen = __riscv_vsetklen_e64(requested_klen);
     assert(klen == requested_klen);                                     // <2>
+    /* e64, m1, ta, ma; altfmt_A = altfmt_B = 0; klen[2:0] at vtype[30:28] */
+    const size_t vtype_k = 0xD8 | ((size_t)(__builtin_ctzl(klen) + 1) << 28);
+    asm {
+        vsetvl      t2, zero, t3    /* t3 = vtype_k */
+    }
 
     const size_t L = __riscv_ime_vlen() / 64;                           // <3>
     assert(L != 0 && L % (klen * klen) == 0);
@@ -466,14 +473,16 @@ void microdgemm(size_t K, const double *A, const double *B,
 }
 ----
 <1> The initial `vsetvli` establishes `SEW=64`, `LMUL=1`, and `VL=L`;
-    `t2` receives the selected vector length. Because this operation may
-    change `SEW`, it may replace a previously selected `KLEN`.
+    `t2` receives the selected vector length. It does not establish the
+    `KLEN` that the kernel requires; the later `vsetvl` does.
 <2> The assertions check that `requested_klen` is a power of two in the
     range 1 through 64. This is the exact semantic `KLEN` used to pack both
-    input panels. It is submitted only after the required `SEW` has been
-    established, and the returned `klen` must equal the requested value.
-    A different selected value, including zero, does not satisfy the
-    kernel's packing requirement.
+    input panels. The selector returns it unchanged only if it is supported
+    at `SEW=64`; a different value, including zero, does not satisfy the
+    kernel's packing requirement. The `vsetvl` then writes the complete
+    `vtype` from `vtype_k`: `SEW=64`, `LMUL=1`, tail- and mask-agnostic,
+    `altfmt_A = altfmt_B = 0`, and the `klen[2:0]` encoding of
+    `requested_klen`, which is retained because it is supported.
 <3> `L` is computed from the architectural `VLEN` after establishing
     `SEW=64`; it is not trusted as a caller-supplied geometry value.
 <4> The assertions verify that the selected `KLEN` produces an integral
@@ -495,11 +504,11 @@ void microdgemm(size_t K, const double *A, const double *B,
     single-register C tiles.
 
 The five-way dispatch selects a microkernel organization for the verified
-packing geometry; it does not repack the input panels. Although
-`+__riscv_vsetklen+` may canonicalize an unsupported request, this kernel
-cannot proceed with the existing panels when the returned `klen` differs
-from `requested_klen`. Software must instead select compatible packed
-panels, repack for a supported geometry, use a suitable fallback, or report
+packing geometry; it does not repack the input panels. Although a
+`vtype` write canonicalizes an unsupported request, this
+kernel cannot proceed with the existing panels when the selector returns a
+`klen` that differs from `requested_klen`. Software must instead select
+compatible packed panels, repack for a supported geometry, use a suitable fallback, or report
 failure before executing the microkernel's input loads and computations.
 
 The assertions express the preconditions of this illustrative code. In a
@@ -835,13 +844,22 @@ conventions are:
 The routine calls `+__riscv_vsetklen_e64(0)+` to obtain the largest
 supported nonzero `KLEN` for `SEW=64` and asserts that the returned value
 is nonzero. This uses the state-independent selection rule in
-<<integrated-matrix-sew-lambda-selection>>. There is no
-`requested_klen` parameter or packing geometry to match. The returned
-scalar `klen` is supplied explicitly to each tile load/store, following
-<<integrated-matrix-runtime-lambda-load-store>>; no persistent hardware
-`KLEN` setting is assumed. Each computational intrinsic independently
-specifies its geometry as described in
+<<integrated-matrix-sew-lambda-selection>>. There is no `requested_klen`
+parameter or packing geometry to match. The tile loads and stores take no
+`klen` argument, and no `KLEN` request is set: each of them is linked to
+the multiply-accumulate that consumes or produces its value and uses the
+`KLEN` of that operation (case 3 of <<integrated-matrix-klen-precedence>>).
+The routine enters the branch whose accumulator type requires exactly the
+`KLEN` that the selector returned, so the tile loads and stores, the
+multiply-accumulates, the loop step, and the pointer offsets agree, and
+every `KLEN` they use is supported. Each computational intrinsic
+independently specifies its geometry as described in
 <<integrated-matrix-intrinsic-compute-geometry>>.
+
+A kernel that requires a particular geometry instead checks it with the
+selector before entering the branch, as `microdgemm_intrinsics` does in
+<<microdgemm-intrinsics-example>>, because the behavior of a
+multiply-accumulate whose required `KLEN` is not supported is undefined.
 
 Let `L = VLEN/64` and `MLEN = L/KLEN`. One vector register holds an
 `MLEN × KLEN` tile of doubles. Each full C accumulator tile has shape
@@ -898,7 +916,9 @@ writes positive zero to the C block without accessing A or B.
  * Assertions document preconditions that still apply under NDEBUG.
  *
  * Requires the draft IME types/intrinsics in addition to ordinary RVV,
- * including tile transfers with explicit klen immediately before vl.
+ * including tile transfers without a klen argument. Each transfer is
+ * linked to the multiply-accumulate it feeds or that produced its value,
+ * and uses that operation's KLEN.
  */
 void microdgemm_intrinsics_rowmajor
 (
@@ -931,15 +951,15 @@ void microdgemm_intrinsics_rowmajor
         for (size_t k = 0; k < K; k += klen) {
             const double *a = A + k;
             const double *b = B + k * LDB;
-            vfloat64m1_t a0 = __riscv_vmtl_v_f64m1(a, LDA, klen, L);
-            vfloat64m1_t b0 = __riscv_vmttl_v_f64m1(b, LDB, klen, L);   // <3>
+            vfloat64m1_t a0 = __riscv_vmtl_v_f64m1(a, LDA, L);
+            vfloat64m1_t b0 = __riscv_vmttl_v_f64m1(b, LDB, L);         // <3>
             c00 = __riscv_vfmmacc_vv_f64m16(c00, a0, b0, L);            // <4>
         }
 
         vfloat64m8_t lo = __riscv_ime_vunpairlo_f64m16(c00);
         vfloat64m8_t hi = __riscv_ime_vunpairhi_f64m16(c00);
-        __riscv_vmts_v_f64m8(C    , LDC, lo, klen, 8 * L);
-        __riscv_vmts_v_f64m8(C + H, LDC, hi, klen, 8 * L);              // <5>
+        __riscv_vmts_v_f64m8(C    , LDC, lo, 8 * L);
+        __riscv_vmts_v_f64m8(C + H, LDC, hi, 8 * L);                    // <5>
     } else if (emul_c == 8) {
         assert(LDB >= mlen && LDC >= mlen);
         vfloat64m8_t c00 = __riscv_vfmv_v_f_f64m8(0.0, 8 * L);
@@ -948,15 +968,15 @@ void microdgemm_intrinsics_rowmajor
         for (size_t k = 0; k < K; k += klen) {
             const double *a = A + k;
             const double *b = B + k * LDB;
-            vfloat64m1_t a0 = __riscv_vmtl_v_f64m1(a, LDA, klen, L);
-            vfloat64m1_t b0 = __riscv_vmttl_v_f64m1(b, LDB, klen, L);
+            vfloat64m1_t a0 = __riscv_vmtl_v_f64m1(a, LDA, L);
+            vfloat64m1_t b0 = __riscv_vmttl_v_f64m1(b, LDB, L);
             c00 = __riscv_vfmmacc_vv_f64m8(c00, a0, b0, L);
-            vfloat64m1_t a1 = __riscv_vmtl_v_f64m1(a + dA, LDA, klen, L);
+            vfloat64m1_t a1 = __riscv_vmtl_v_f64m1(a + dA, LDA, L);
             c10 = __riscv_vfmmacc_vv_f64m8(c10, a1, b0, L);
         }
 
-        __riscv_vmts_v_f64m8(C     , LDC, c00, klen, 8 * L);
-        __riscv_vmts_v_f64m8(C + dC, LDC, c10, klen, 8 * L);
+        __riscv_vmts_v_f64m8(C     , LDC, c00, 8 * L);
+        __riscv_vmts_v_f64m8(C + dC, LDC, c10, 8 * L);
     } else if (emul_c == 4) {
         assert(LDB >= 2 * mlen && LDC >= 2 * mlen);
         vfloat64m4_t c00 = __riscv_vfmv_v_f_f64m4(0.0, 4 * L);
@@ -967,20 +987,20 @@ void microdgemm_intrinsics_rowmajor
         for (size_t k = 0; k < K; k += klen) {
             const double *a = A + k;
             const double *b = B + k * LDB;
-            vfloat64m1_t a0 = __riscv_vmtl_v_f64m1(a, LDA, klen, L);
-            vfloat64m1_t b0 = __riscv_vmttl_v_f64m1(b, LDB, klen, L);
+            vfloat64m1_t a0 = __riscv_vmtl_v_f64m1(a, LDA, L);
+            vfloat64m1_t b0 = __riscv_vmttl_v_f64m1(b, LDB, L);
             c00 = __riscv_vfmmacc_vv_f64m4(c00, a0, b0, L);
-            vfloat64m1_t a1 = __riscv_vmtl_v_f64m1(a + dA, LDA, klen, L);
+            vfloat64m1_t a1 = __riscv_vmtl_v_f64m1(a + dA, LDA, L);
             c10 = __riscv_vfmmacc_vv_f64m4(c10, a1, b0, L);
-            vfloat64m1_t b1 = __riscv_vmttl_v_f64m1(b + mlen, LDB, klen, L);
+            vfloat64m1_t b1 = __riscv_vmttl_v_f64m1(b + mlen, LDB, L);
             c01 = __riscv_vfmmacc_vv_f64m4(c01, a0, b1, L);
             c11 = __riscv_vfmmacc_vv_f64m4(c11, a1, b1, L);
         }
 
-        __riscv_vmts_v_f64m4(C            , LDC, c00, klen, 4 * L);
-        __riscv_vmts_v_f64m4(C + dC       , LDC, c10, klen, 4 * L);
-        __riscv_vmts_v_f64m4(C + mlen     , LDC, c01, klen, 4 * L);
-        __riscv_vmts_v_f64m4(C + dC + mlen, LDC, c11, klen, 4 * L);
+        __riscv_vmts_v_f64m4(C            , LDC, c00, 4 * L);
+        __riscv_vmts_v_f64m4(C + dC       , LDC, c10, 4 * L);
+        __riscv_vmts_v_f64m4(C + mlen     , LDC, c01, 4 * L);
+        __riscv_vmts_v_f64m4(C + dC + mlen, LDC, c11, 4 * L);
     } else if (emul_c == 2) {
         assert(LDB >= 2 * mlen && LDC >= 2 * mlen);
         vfloat64m2_t c00 = __riscv_vfmv_v_f_f64m2(0.0, 2 * L);
@@ -995,30 +1015,30 @@ void microdgemm_intrinsics_rowmajor
         for (size_t k = 0; k < K; k += klen) {
             const double *a = A + k;
             const double *b = B + k * LDB;
-            vfloat64m1_t a0 = __riscv_vmtl_v_f64m1(a, LDA, klen, L);
-            vfloat64m1_t b0 = __riscv_vmttl_v_f64m1(b, LDB, klen, L);
+            vfloat64m1_t a0 = __riscv_vmtl_v_f64m1(a, LDA, L);
+            vfloat64m1_t b0 = __riscv_vmttl_v_f64m1(b, LDB, L);
             c00 = __riscv_vfmmacc_vv_f64m2(c00, a0, b0, L);
-            vfloat64m1_t a1 = __riscv_vmtl_v_f64m1(a + dA, LDA, klen, L);
+            vfloat64m1_t a1 = __riscv_vmtl_v_f64m1(a + dA, LDA, L);
             c10 = __riscv_vfmmacc_vv_f64m2(c10, a1, b0, L);
-            vfloat64m1_t a2 = __riscv_vmtl_v_f64m1(a + 2*dA, LDA, klen, L);
+            vfloat64m1_t a2 = __riscv_vmtl_v_f64m1(a + 2*dA, LDA, L);
             c20 = __riscv_vfmmacc_vv_f64m2(c20, a2, b0, L);
-            vfloat64m1_t a3 = __riscv_vmtl_v_f64m1(a + 3*dA, LDA, klen, L);
+            vfloat64m1_t a3 = __riscv_vmtl_v_f64m1(a + 3*dA, LDA, L);
             c30 = __riscv_vfmmacc_vv_f64m2(c30, a3, b0, L);
-            vfloat64m1_t b1 = __riscv_vmttl_v_f64m1(b + mlen, LDB, klen, L);
+            vfloat64m1_t b1 = __riscv_vmttl_v_f64m1(b + mlen, LDB, L);
             c01 = __riscv_vfmmacc_vv_f64m2(c01, a0, b1, L);
             c11 = __riscv_vfmmacc_vv_f64m2(c11, a1, b1, L);
             c21 = __riscv_vfmmacc_vv_f64m2(c21, a2, b1, L);
             c31 = __riscv_vfmmacc_vv_f64m2(c31, a3, b1, L);
         }
 
-        __riscv_vmts_v_f64m2(C              , LDC, c00, klen, 2 * L);
-        __riscv_vmts_v_f64m2(C + dC         , LDC, c10, klen, 2 * L);
-        __riscv_vmts_v_f64m2(C + 2*dC       , LDC, c20, klen, 2 * L);
-        __riscv_vmts_v_f64m2(C + 3*dC       , LDC, c30, klen, 2 * L);
-        __riscv_vmts_v_f64m2(C + mlen       , LDC, c01, klen, 2 * L);
-        __riscv_vmts_v_f64m2(C + dC + mlen  , LDC, c11, klen, 2 * L);
-        __riscv_vmts_v_f64m2(C + 2*dC + mlen, LDC, c21, klen, 2 * L);
-        __riscv_vmts_v_f64m2(C + 3*dC + mlen, LDC, c31, klen, 2 * L);
+        __riscv_vmts_v_f64m2(C              , LDC, c00, 2 * L);
+        __riscv_vmts_v_f64m2(C + dC         , LDC, c10, 2 * L);
+        __riscv_vmts_v_f64m2(C + 2*dC       , LDC, c20, 2 * L);
+        __riscv_vmts_v_f64m2(C + 3*dC       , LDC, c30, 2 * L);
+        __riscv_vmts_v_f64m2(C + mlen       , LDC, c01, 2 * L);
+        __riscv_vmts_v_f64m2(C + dC + mlen  , LDC, c11, 2 * L);
+        __riscv_vmts_v_f64m2(C + 2*dC + mlen, LDC, c21, 2 * L);
+        __riscv_vmts_v_f64m2(C + 3*dC + mlen, LDC, c31, 2 * L);
     } else if (emul_c == 1) {
         assert(LDB >= 4 * mlen && LDC >= 4 * mlen);
         vfloat64m1_t c00 = __riscv_vfmv_v_f_f64m1(0.0, L);
@@ -1041,48 +1061,48 @@ void microdgemm_intrinsics_rowmajor
         for (size_t k = 0; k < K; k += klen) {
             const double *a = A + k;
             const double *b = B + k * LDB;
-            vfloat64m1_t a0 = __riscv_vmtl_v_f64m1(a, LDA, klen, L);
-            vfloat64m1_t b0 = __riscv_vmttl_v_f64m1(b, LDB, klen, L);
+            vfloat64m1_t a0 = __riscv_vmtl_v_f64m1(a, LDA, L);
+            vfloat64m1_t b0 = __riscv_vmttl_v_f64m1(b, LDB, L);
             c00 = __riscv_vfmmacc_vv_f64m1(c00, a0, b0, L);
-            vfloat64m1_t a1 = __riscv_vmtl_v_f64m1(a + dA, LDA, klen, L);
+            vfloat64m1_t a1 = __riscv_vmtl_v_f64m1(a + dA, LDA, L);
             c10 = __riscv_vfmmacc_vv_f64m1(c10, a1, b0, L);
-            vfloat64m1_t a2 = __riscv_vmtl_v_f64m1(a + 2*dA, LDA, klen, L);
+            vfloat64m1_t a2 = __riscv_vmtl_v_f64m1(a + 2*dA, LDA, L);
             c20 = __riscv_vfmmacc_vv_f64m1(c20, a2, b0, L);
-            vfloat64m1_t a3 = __riscv_vmtl_v_f64m1(a + 3*dA, LDA, klen, L);
+            vfloat64m1_t a3 = __riscv_vmtl_v_f64m1(a + 3*dA, LDA, L);
             c30 = __riscv_vfmmacc_vv_f64m1(c30, a3, b0, L);
-            vfloat64m1_t b1 = __riscv_vmttl_v_f64m1(b + mlen, LDB, klen, L);
+            vfloat64m1_t b1 = __riscv_vmttl_v_f64m1(b + mlen, LDB, L);
             c01 = __riscv_vfmmacc_vv_f64m1(c01, a0, b1, L);
             c11 = __riscv_vfmmacc_vv_f64m1(c11, a1, b1, L);
             c21 = __riscv_vfmmacc_vv_f64m1(c21, a2, b1, L);
             c31 = __riscv_vfmmacc_vv_f64m1(c31, a3, b1, L);
-            vfloat64m1_t b2 = __riscv_vmttl_v_f64m1(b + 2*mlen, LDB, klen, L);
+            vfloat64m1_t b2 = __riscv_vmttl_v_f64m1(b + 2*mlen, LDB, L);
             c02 = __riscv_vfmmacc_vv_f64m1(c02, a0, b2, L);
             c12 = __riscv_vfmmacc_vv_f64m1(c12, a1, b2, L);
             c22 = __riscv_vfmmacc_vv_f64m1(c22, a2, b2, L);
             c32 = __riscv_vfmmacc_vv_f64m1(c32, a3, b2, L);
-            vfloat64m1_t b3 = __riscv_vmttl_v_f64m1(b + 3*mlen, LDB, klen, L);
+            vfloat64m1_t b3 = __riscv_vmttl_v_f64m1(b + 3*mlen, LDB, L);
             c03 = __riscv_vfmmacc_vv_f64m1(c03, a0, b3, L);
             c13 = __riscv_vfmmacc_vv_f64m1(c13, a1, b3, L);
             c23 = __riscv_vfmmacc_vv_f64m1(c23, a2, b3, L);
             c33 = __riscv_vfmmacc_vv_f64m1(c33, a3, b3, L);
         }
 
-        __riscv_vmts_v_f64m1(C                , LDC, c00, klen, L);
-        __riscv_vmts_v_f64m1(C + dC           , LDC, c10, klen, L);
-        __riscv_vmts_v_f64m1(C + 2*dC         , LDC, c20, klen, L);
-        __riscv_vmts_v_f64m1(C + 3*dC         , LDC, c30, klen, L);
-        __riscv_vmts_v_f64m1(C + mlen         , LDC, c01, klen, L);
-        __riscv_vmts_v_f64m1(C + dC + mlen    , LDC, c11, klen, L);
-        __riscv_vmts_v_f64m1(C + 2*dC + mlen  , LDC, c21, klen, L);
-        __riscv_vmts_v_f64m1(C + 3*dC + mlen  , LDC, c31, klen, L);
-        __riscv_vmts_v_f64m1(C + 2*mlen       , LDC, c02, klen, L);
-        __riscv_vmts_v_f64m1(C + dC + 2*mlen  , LDC, c12, klen, L);
-        __riscv_vmts_v_f64m1(C + 2*dC + 2*mlen, LDC, c22, klen, L);
-        __riscv_vmts_v_f64m1(C + 3*dC + 2*mlen, LDC, c32, klen, L);
-        __riscv_vmts_v_f64m1(C + 3*mlen       , LDC, c03, klen, L);
-        __riscv_vmts_v_f64m1(C + dC + 3*mlen  , LDC, c13, klen, L);
-        __riscv_vmts_v_f64m1(C + 2*dC + 3*mlen, LDC, c23, klen, L);
-        __riscv_vmts_v_f64m1(C + 3*dC + 3*mlen, LDC, c33, klen, L);
+        __riscv_vmts_v_f64m1(C                , LDC, c00, L);
+        __riscv_vmts_v_f64m1(C + dC           , LDC, c10, L);
+        __riscv_vmts_v_f64m1(C + 2*dC         , LDC, c20, L);
+        __riscv_vmts_v_f64m1(C + 3*dC         , LDC, c30, L);
+        __riscv_vmts_v_f64m1(C + mlen         , LDC, c01, L);
+        __riscv_vmts_v_f64m1(C + dC + mlen    , LDC, c11, L);
+        __riscv_vmts_v_f64m1(C + 2*dC + mlen  , LDC, c21, L);
+        __riscv_vmts_v_f64m1(C + 3*dC + mlen  , LDC, c31, L);
+        __riscv_vmts_v_f64m1(C + 2*mlen       , LDC, c02, L);
+        __riscv_vmts_v_f64m1(C + dC + 2*mlen  , LDC, c12, L);
+        __riscv_vmts_v_f64m1(C + 2*dC + 2*mlen, LDC, c22, L);
+        __riscv_vmts_v_f64m1(C + 3*dC + 2*mlen, LDC, c32, L);
+        __riscv_vmts_v_f64m1(C + 3*mlen       , LDC, c03, L);
+        __riscv_vmts_v_f64m1(C + dC + 3*mlen  , LDC, c13, L);
+        __riscv_vmts_v_f64m1(C + 2*dC + 3*mlen, LDC, c23, L);
+        __riscv_vmts_v_f64m1(C + 3*dC + 3*mlen, LDC, c33, L);
     }
 }
 ----
@@ -1100,7 +1120,8 @@ void microdgemm_intrinsics_rowmajor
     B matrix and constructs the required `MLEN × KLEN` register tile.
     This changes the in-register representation, not the mathematical
     product: the kernel computes the application matrices' `A × B`.
-    Both input transfers use `LMUL=1`, explicit `klen`, and `vl=L`.
+    Both input transfers use `LMUL=1` and `vl=L`. Each takes its `KLEN`
+    from its link to the multiply-accumulate it feeds.
 <4> The matrix operation uses `vl=L`, updating all columns of the physical
     C tile. Its accumulator type determines `EMUL_C` and, together with
     `SEW=64` and execution-time `VLEN`, the required `KLEN`. The five
@@ -1110,8 +1131,9 @@ void microdgemm_intrinsics_rowmajor
     `LMUL=EMUL_C` and `vl=EMUL_C × L`, using `LDC` as the row stride.
     The `m16` case unpairs the accumulator into two `m8` values and stores
     each with `vl=8 × L`, as described in
-    <<integrated-matrix-m16-c-load-store>>. These are column halves:
-    `H = mlen/2 = 8 × klen`, so the high half starts at `C + H`, not at the
+    <<integrated-matrix-m16-c-load-store>>. Each store is linked through
+    the unpair operation to the `m16` multiply-accumulate. These are
+    column halves: `H = mlen/2 = 8 × klen`, so the high half starts at `C + H`, not at the
     packed-workspace offset `C + 8 * L`. No `LMUL=16` transfer is assumed.
 
 The stores are outside the K loop and write directly to the final row-major
@@ -5760,21 +5782,22 @@ vfloat16m1_t __riscv_vmtl_v_f16m1_as_e32_K4_m(vbool32_t mask, const uint32_t *ba
 
 Example: loading FP16 input tiles for an FP16-by-FP16 to FP32
 widening multiply-accumulate uses `SEW=32` for both transfers and the
-computation. Here, `klen` is an explicit scalar holding the exact
-supported value used for the panel layout, not an incoming hardware
-setting. This code path is selected only when that value gives
-`EMUL_C=16` at `SEW=32`, matching the type of `c`:
+computation. Both loads are linked to the multiply-accumulate, so they use
+the `KLEN` required by the `f32m16` accumulator type at `SEW=32` (case 3 of
+<<integrated-matrix-klen-precedence>>). This code path is selected only when
+that `KLEN` gives `EMUL_C=16` at `SEW=32`, matching the type of `c`:
 
     VLEN / (32 * KLEN * KLEN) = 16.
 
 [source,c]
 ----
-/* Each call specifies its own geometry; A/B transfers use LMUL=1. */
+/* Both loads take KLEN from their link to the multiply-accumulate. */
+/* A/B transfers use LMUL=1. */
 /* Each 32-bit storage element contains two packed FP16 values. */
 
-vfloat16m1_t a = __riscv_vmtl_v_f16m1_as_e32(A_packed, lda_in_e32, klen, vl_in_e32);
+vfloat16m1_t a = __riscv_vmtl_v_f16m1_as_e32(A_packed, lda_in_e32, vl_in_e32);
 
-vfloat16m1_t b = __riscv_vmtl_v_f16m1_as_e32(B_packed, ldb_in_e32, klen, vl_in_e32);
+vfloat16m1_t b = __riscv_vmtl_v_f16m1_as_e32(B_packed, ldb_in_e32, vl_in_e32);
 
 c = __riscv_vfwmmacc_vv_f32m16_f16m1(c, a, b, vl_in_e32);
 ----
