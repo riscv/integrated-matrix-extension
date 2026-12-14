@@ -1865,6 +1865,12 @@ After a configuration instruction whose resulting `vtype.vill` is zero,
 `klen[2:0]` holds a supported nonzero value; `000` is never produced
 as a selected value in that valid configuration.
 
+Architectural permissibility and implementation support constrain the
+`KLEN` held in `klen[2:0]` and the `KLEN` used by the multiply-accumulate
+instructions, whose geometry includes a C register group. They do not
+constrain a nonzero instruction-`KLEN` field of a tile load or store,
+which has no C register group (see <<integrated-matrix-tile-ls-legality>>).
+
 For a (`VLEN`, `SEW`) outside the IME-legal domain, no nonzero `KLEN` is
 permissible; `klen[2:0]` remains `000` and any IME instruction that
 requires a dynamic `KLEN` raises an illegal-instruction exception.
@@ -1877,10 +1883,11 @@ encoding and read back the value that is retained.
 This `vtype`-write discovery path WARL-clamps an unsupported nonzero
 request to a supported value (see the write rules below). The
 instruction-immediate `KLEN` field of a tile load/store behaves
-_oppositely_: an unsupported nonzero immediate is not clamped, and the
-instruction encoding is reserved (see <<integrated-matrix-tile-ls-legality>>).
-For discovery, the useful path is the `vtype`-write path, because only
-that path reads back a clamped value.
+differently: a nonzero immediate is never clamped and is not limited to
+the supported values; only an immediate greater than `VLEN` ÷ `SEW` is
+reserved (see <<integrated-matrix-tile-ls-legality>>). For discovery, the
+useful path is the `vtype`-write path, because only that path reads back
+a clamped, supported value.
 ====
 
 .`klen[2:0]` (selected `KLEN`) encoding
@@ -1945,10 +1952,10 @@ is set. `000` is the architectural marker that no `KLEN` is selected, and
 the check depends only on the value of the field.
 
 A nonzero `vtype.klen` value is always supported, because the write rules
-never select an unsupported value. An unsupported nonzero `KLEN` immediate
-on a tile load or store is a reserved configuration instead
-(<<integrated-matrix-tile-ls-legality>>). Like the `vill` check, the check
-for `klen[2:0] = 000` and the reservation of an unsupported immediate
+never select an unsupported value. A nonzero `KLEN` immediate greater
+than `VLEN` ÷ `SEW` on a tile load or store is a reserved configuration
+instead (<<integrated-matrix-tile-ls-legality>>). Like the `vill` check,
+the check for `klen[2:0] = 000` and the reservation of such an immediate
 depend only on the instruction encoding and the contents of `vtype`, not
 on the contents of a general-purpose or vector register, on `vl`, or on
 memory data.
@@ -3594,9 +3601,10 @@ not included in the comparison table above.
 
 For an intended `SEW=16` compute configuration, `R` equals the compute-time
 selected `KLEN`. The temporary `SEW=8`, `LMUL=1` tile loads must therefore
-use an effective `KLEN` exactly equal to that compute-time value. The
-required value must be supported for the temporary (`VLEN`, `SEW=8`)
-configuration.
+use an effective `KLEN` exactly equal to that compute-time value.
+Because `R` ≤ `VLEN` ÷ 16, that value never exceeds `VLEN` ÷ 8 and is
+therefore a legal instruction-`KLEN` immediate for the temporary `SEW=8`
+loads, whether or not it is a supported `KLEN` for `SEW=8`.
 
 A geometry-specialized sequence should encode the exact value in the
 nonzero instruction-`KLEN` field. In the template below, `KLEN_IMM` denotes
@@ -3619,15 +3627,11 @@ compute-time `KLEN=4` uses `K4`.
 
 The nonzero instruction-`KLEN` field requests its exact value and is not
 WARL-canonicalized, as specified in
-<<integrated-matrix-tile-ls-legality>>. If the required value is unsupported
-for the temporary configuration, the encoding of a tile load using that
-immediate is reserved. Software must therefore establish beforehand that
-the value is supported and, if it is not, use another scale-construction
-strategy. Omitting the instruction-`KLEN` field and
-relying on the dynamically selected `vtype.klen` value is insufficient
-unless software first establishes and verifies that value, because changing `SEW`
-may replace it and silently change the memory traversal performed by
-`vmtl.v`.
+<<integrated-matrix-tile-ls-legality>>. Omitting the instruction-`KLEN`
+field and relying on the dynamically selected `vtype.klen` value is
+insufficient unless software first establishes and verifies that value,
+because changing `SEW` may replace it and silently change the memory
+traversal performed by `vmtl.v`.
 
 After this target-specific sequence, software must restore or reestablish
 the complete intended compute configuration, including its selected
@@ -3808,14 +3812,20 @@ The following rules apply to all tile load/store instructions:
   illegal-instruction exception, as for `vtype.vill = 1` (see
   <<integrated-matrix-lambda>>).
 
-* A nonzero instruction `KLEN` field requests its exact encoded `KLEN`.
-  The immediate value is not WARL-clamped and does not modify
-  `vtype.klen[2:0]`. If that exact `KLEN` is not supported for the
-  current (`VLEN`, `SEW`) configuration, the instruction encoding is
-  reserved for that configuration. This reservation does not impose a
-  mandatory trap. Software shall not
-  execute a tile load or store whose instruction `KLEN` field requests an
-  unsupported `KLEN`.
+* A nonzero instruction `KLEN` field selects its exact encoded `KLEN` for
+  that instruction. The immediate value is not WARL-clamped and does not
+  modify `vtype.klen[2:0]`. It is not restricted to the architecturally
+  permissible or implementation-supported `KLEN` values of the
+  `klen[2:0]` field: those values are defined by the C register group of
+  a multiply-accumulate, and a tile load or store has no C register group.
+  If the encoded `KLEN` exceeds `VLEN` ÷ `SEW`, the instruction encoding
+  is reserved for that configuration. This reservation does not impose a
+  mandatory trap. Software shall not execute a tile load or store whose
+  instruction `KLEN` field exceeds `VLEN` ÷ `SEW`. An implementation shall
+  support every encoded `KLEN` that does not exceed `VLEN` ÷ `SEW`. The
+  bound is the condition for a `KLEN`-element segment of a transfer line
+  to fit in one vector register; it also keeps the transposing default
+  leading dimension `VLEN` ÷ (`SEW` × `KLEN`) at least 1.
 
 * `VL` need not be a multiple of `effective_klen * LMUL`. All values
   in the architectural range `0 ≤ VL ≤ VLMAX` are permitted; a remainder
@@ -5175,15 +5185,17 @@ determine that the immediate differs from the `KLEN` of the linked
 multiply-accumulate, it should issue a diagnostic.
 
 *Unsupported `KLEN`.* If the implementation does not support the `KLEN` of
-an operation (cases 1 to 4) for the execution-time (`VLEN`, `SEW`), the
+an operation (cases 1, 3 and 4) for the execution-time (`VLEN`, `SEW`), the
 behavior is undefined. This includes a requested `KLEN`: the request is not
-replaced by a supported value. A program that cannot guarantee support
-should check it with `+__riscv_vsetklen_e{S}+`
+replaced by a supported value. A `_K{N}` form (case 2) is not limited to
+supported values; it only requires `N` ≤ `VLEN` ÷ `SEW`
+(<<integrated-matrix-immediate-lambda-mask-qualifiers>>). A program that
+cannot guarantee support should check it with `+__riscv_vsetklen_e{S}+`
 (<<integrated-matrix-sew-lambda-selection>>) before executing such an
 operation. A compiler may diagnose a `KLEN` that it can prove unsupported
 for the compilation target. Outside the IME-legal domain no nonzero `KLEN`
 is supported, and the behavior of every multiply-accumulate and every tile
-load or store at that `SEW` is undefined.
+load or store without `_K{N}` at that `SEW` is undefined.
 
 *Queries.* `+__riscv_ime_klen()+` returns the current request, or zero if
 no request is set; see <<integrated-matrix-geometry-queries>>.
@@ -5680,18 +5692,24 @@ forms take the same arguments as the forms without the qualifier. The
 value, the `KLEN` request, or a link (case 2 of
 <<integrated-matrix-klen-precedence>>).
 
-Encodability, architectural permissibility, and implementation support are
-distinct. An encodable `N` may be architecturally impermissible for the
-execution-time (`VLEN`, `SEW`) geometry, and an architecturally permissible
-`N` may still be unsupported by a particular implementation. The immediate
-requests the exact value `N` and is not WARL-canonicalized. If `N` is not
-supported for the execution-time (`VLEN`, `SEW`) configuration, the
-behavior of the intrinsic is undefined; the corresponding instruction is
-reserved (<<integrated-matrix-tile-ls-legality>>).
+The immediate requests the exact value `N` and is not WARL-canonicalized.
+It is not restricted to the architecturally permissible or
+implementation-supported `KLEN` values for the execution-time (`VLEN`,
+`SEW`) configuration: the program shall ensure only that `N` does not
+exceed `VLEN` ÷ `SEW`, where `SEW` is the storage `SEW` of the call (`S`
+for an `_as_e{S}` form). Otherwise, the behavior of the intrinsic is
+undefined; the corresponding instruction is reserved
+(<<integrated-matrix-tile-ls-legality>>). A call is therefore legal on
+every implementation of the compilation target when `N` ≤ `VLEN_min` ÷
+`SEW`, where `VLEN_min` is the minimum `VLEN` the target guarantees.
 
-A compiler may diagnose an `_K{N}` intrinsic when the selected compilation
-target proves that `N` is unsupported. Such a diagnostic is not required
-when target support cannot be determined statically.
+A compiler may diagnose an `_K{N}` intrinsic when the compilation target
+proves that `N` exceeds `VLEN` ÷ `SEW`. Such a diagnostic is not required
+when the target's `VLEN` cannot be determined statically.
+
+The `_K{N}` forms are the tile load/store intrinsics that can request a
+`KLEN` outside the supported set, for example a load at a temporary `SEW`
+whose line length is set by the compute-time `KLEN` of a different `SEW`.
 
 [source,c]
 --
@@ -6261,24 +6279,28 @@ function decode_ime_lmul() -> int = {
 // If neither field supplies a nonzero value, the instruction is illegal.
 //
 // A nonzero instruction immediate requests its exact value. It is not
-// WARL-clamped and it does not modify vtype.klen. An unsupported immediate
-// value is reserved; this model raises an illegal-instruction exception,
-// which is one permitted outcome.
-function decode_tile_klen(klen_enc : bits(3), SEW : int) -> int = {
-  let eff_klen : int =
-    match decode_vklen(klen_enc) {
-      Some(decoded_klen) => decoded_klen,
-      None()             => match decode_vklen(vtype[klen]) {
-        Some(decoded_klen) => decoded_klen,
-        None()             => return Illegal_Instruction()
-      }
-    };
-
-  if not (is_ime_klen_supported(SEW, eff_klen)) then
-    return Illegal_Instruction();
-
-  eff_klen
-}
+// WARL-clamped and it does not modify vtype.klen. It is not limited to
+// the supported KLEN values, which describe the C register group of a
+// multiply-accumulate; it only has to keep a KLEN-element line segment
+// within one vector register. An immediate above VLEN/SEW is reserved;
+// this model raises an illegal-instruction exception, which is one
+// permitted outcome.
+function decode_tile_klen(klen_enc : bits(3), SEW : int) -> int =
+  match decode_vklen(klen_enc) {
+    Some(imm_klen) => {
+      if imm_klen > vlen / SEW then
+        return Illegal_Instruction();
+      imm_klen
+    },
+    None() => match decode_vklen(vtype[klen]) {
+      Some(vt_klen) => {
+        if not (is_ime_klen_supported(SEW, vt_klen)) then
+          return Illegal_Instruction();
+        vt_klen
+      },
+      None() => return Illegal_Instruction()
+    }
+  }
 
 
 // Check alignment and architectural-register-file bounds for an
@@ -8058,9 +8080,8 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 * `vd` is not aligned for `LMUL`, or its register group extends past `v31`.
 * `vm=0` and the destination register group overlaps `v0`.
 
-A nonzero instruction `KLEN` field that requests a `KLEN` not supported for
-the current (`VLEN`, `SEW`) configuration is reserved; see
-<<integrated-matrix-tile-ls-legality>>.
+A nonzero instruction `KLEN` field that encodes a value greater than
+`VLEN` ÷ `SEW` is reserved; see <<integrated-matrix-tile-ls-legality>>.
 
 A nonzero `vstart` value is legal and is not an illegal-instruction
 condition.
@@ -8196,9 +8217,8 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 * No effective `KLEN` is selected.
 * `vs3` is not aligned for `LMUL`, or its register group extends past `v31`.
 
-A nonzero instruction `KLEN` field that requests a `KLEN` not supported for
-the current (`VLEN`, `SEW`) configuration is reserved; see
-<<integrated-matrix-tile-ls-legality>>.
+A nonzero instruction `KLEN` field that encodes a value greater than
+`VLEN` ÷ `SEW` is reserved; see <<integrated-matrix-tile-ls-legality>>.
 
 A nonzero `vstart` value is legal and is not an illegal-instruction
 condition.
@@ -8354,9 +8374,8 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 * `vd` is not aligned for `LMUL`, or its register group extends past `v31`.
 * `vm=0` and the destination register group overlaps `v0`.
 
-A nonzero instruction `KLEN` field that requests a `KLEN` not supported for
-the current (`VLEN`, `SEW`) configuration is reserved; see
-<<integrated-matrix-tile-ls-legality>>.
+A nonzero instruction `KLEN` field that encodes a value greater than
+`VLEN` ÷ `SEW` is reserved; see <<integrated-matrix-tile-ls-legality>>.
 
 A nonzero `vstart` value is legal and is not an illegal-instruction
 condition.
@@ -8499,9 +8518,8 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 * No effective `KLEN` is selected.
 * `vs3` is not aligned for `LMUL`, or its register group extends past `v31`.
 
-A nonzero instruction `KLEN` field that requests a `KLEN` not supported for
-the current (`VLEN`, `SEW`) configuration is reserved; see
-<<integrated-matrix-tile-ls-legality>>.
+A nonzero instruction `KLEN` field that encodes a value greater than
+`VLEN` ÷ `SEW` is reserved; see <<integrated-matrix-tile-ls-legality>>.
 
 A nonzero `vstart` value is legal and is not an illegal-instruction
 condition.
