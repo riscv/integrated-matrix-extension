@@ -9149,8 +9149,8 @@
                         "tags": []
                       },
                       {
-                        "title": "Implementation support choices for tile geometry (KLEN and EMUL_C)",
-                        "id": "_implementation_support_choices_for_tile_geometry_klen_and_emul_c",
+                        "title": "Implementation support choices for tile geometry (TFOLD and EMUL_C)",
+                        "id": "_implementation_support_choices_for_tile_geometry_tfold_and_emul_c",
                         "children": [],
                         "tags": []
                       },
@@ -9199,8 +9199,8 @@
                         "tags": []
                       },
                       {
-                        "title": "Selected KLEN (klen[2:0]) field",
-                        "id": "_selected_klen_klen20_field",
+                        "title": "Selected TFOLD (tfold[2:0]) field",
+                        "id": "_selected_tfold_tfold20_field",
                         "children": [],
                         "tags": []
                       },
@@ -9547,13 +9547,13 @@
                             "tags": []
                           },
                           {
-                            "title": "Establishing KLEN from C: __riscv_vsetklen",
-                            "id": "_establishing_klen_from_c_riscv_vsetklen",
+                            "title": "Establishing TFOLD from C: __riscv_vsetfold",
+                            "id": "_establishing_tfold_from_c_riscv_vsetfold",
                             "children": [],
                             "tags": []
                           },
                           {
-                            "title": "Selecting KLEN for an explicit SEW",
+                            "title": "Selecting TFOLD for an explicit SEW",
                             "id": "integrated-matrix-sew-lambda-selection",
                             "children": [],
                             "tags": []
