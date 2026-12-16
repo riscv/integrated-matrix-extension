@@ -210,6 +210,28 @@ build-norm-rules-html: $(NORM_RULES_HTML)
 build-norm-rules: build-norm-rules-json build-norm-rules-html
 build: build-pdf build-html build-epub build-tags build-norm-rules-json build-norm-rules-html
 
+# Figures of the Integrated Matrix Extension chapter are generated as SVG from
+# the Python scripts in $(IME_FIG_DIR) (standard library only), one script per
+# figure, sharing the drawing helpers in imefig.py. The generated files in
+# $(IME_SVG_DIR) are not checked in; the document targets below depend on them.
+# Generation runs python3 on the host (also when the documents are built in
+# the container), as does check-xref-fallbacks.
+IME_FIG_DIR := $(SRC_DIR)/unpriv/images/ime-figures
+IME_SVG_DIR := $(SRC_DIR)/unpriv/images/svg
+IME_FIG_LIB := $(IME_FIG_DIR)/imefig.py
+IME_FIG_SCRIPTS := $(wildcard $(IME_FIG_DIR)/ime-*.py)
+IME_SVGS := $(patsubst $(IME_FIG_DIR)/%.py,$(IME_SVG_DIR)/%.svg,$(IME_FIG_SCRIPTS))
+
+.PHONY: figures clean-figures
+figures: $(IME_SVGS)
+
+$(IME_SVG_DIR)/%.svg: $(IME_FIG_DIR)/%.py $(IME_FIG_LIB)
+	@mkdir -p $(@D)
+	PYTHONDONTWRITEBYTECODE=1 python3 $< $@.tmp && mv -f $@.tmp $@
+
+clean-figures:
+	rm -rf $(IME_SVG_DIR)
+
 ALL_SRCS := $(shell git ls-files $(SRC_DIR))
 
 # All normative rule definition input YAML files.
@@ -227,26 +249,26 @@ NORM_RULE_DOC2URL_ARGS := $(foreach doc_name,$(DOCS),-tag2url /$(BUILD_DIR)/$(do
 # Temporarily make errors warnings. Don't check this in uncommented.
 # NORM_RULE_DEF_ARGS := $(NORM_RULE_DEF_ARGS) -w
 
-$(BUILD_DIR)/%.pdf: $(SRC_DIR)/%.adoc $(ALL_SRCS)
+$(BUILD_DIR)/%.pdf: $(SRC_DIR)/%.adoc $(ALL_SRCS) $(IME_SVGS)
 	$(WORKDIR_SETUP)
 	$(DOCKER_CMD) $(DOCKER_QUOTE) $(ASCIIDOCTOR_PDF) $(OPTIONS) $(REQUIRES) $< $(DOCKER_QUOTE)
 	$(WORKDIR_TEARDOWN)
 	@printf '\n  Built \033]8;;file://%s\033\\%s\033]8;;\033\\\n\n' "$(abspath $@)" "$@"
 
-$(CHANGEBAR_PDF): $(SRC_DIR)/$(DOCS).adoc $(ALL_SRCS)
+$(CHANGEBAR_PDF): $(SRC_DIR)/$(DOCS).adoc $(ALL_SRCS) $(IME_SVGS)
 	$(WORKDIR_SETUP)
 	bash ./scripts/gen-changebar-diff.sh "$(CHANGEBAR_BASE)" > "$@.workdir/$(CHANGEBAR_DIFF_JSON)"
 	$(DOCKER_CMD) $(DOCKER_QUOTE) $(ASCIIDOCTOR_PDF) $(OPTIONS) $(CHANGEBAR_OPTS) $(REQUIRES) $< $(DOCKER_QUOTE)
 	mv $@.workdir/$(BUILD_DIR)/$(DOCS).pdf $@ && rm -rf $@.workdir
 	@printf '\n  Built \033]8;;file://%s\033\\%s\033]8;;\033\\\n\n' "$(abspath $@)" "$@"
 
-$(BUILD_DIR)/%.html: $(SRC_DIR)/%.adoc $(ALL_SRCS)
+$(BUILD_DIR)/%.html: $(SRC_DIR)/%.adoc $(ALL_SRCS) $(IME_SVGS)
 	$(WORKDIR_SETUP)
 	$(DOCKER_CMD) $(DOCKER_QUOTE) $(ASCIIDOCTOR_HTML) $(OPTIONS) -a revremark='$(RELEASE_DESCRIPTION_HTML)' $(REQUIRES) $< $(DOCKER_QUOTE)
 	$(WORKDIR_TEARDOWN)
 	@printf '\n  Built \033]8;;file://%s\033\\%s\033]8;;\033\\\n\n' "$(abspath $@)" "$@"
 
-$(BUILD_DIR)/%.epub: $(SRC_DIR)/%.adoc $(ALL_SRCS)
+$(BUILD_DIR)/%.epub: $(SRC_DIR)/%.adoc $(ALL_SRCS) $(IME_SVGS)
 	$(WORKDIR_SETUP)
 	$(DOCKER_CMD) $(DOCKER_QUOTE) $(ASCIIDOCTOR_EPUB) $(OPTIONS) $(REQUIRES) $< $(DOCKER_QUOTE)
 	$(WORKDIR_TEARDOWN)
@@ -271,7 +293,7 @@ $(NORM_RULES_HTML): $(DOCS_NORM_TAGS) $(NORM_RULE_DEF_FILES) $(CREATE_NORM_RULE_
 	$(DOCKER_CMD) $(DOCKER_QUOTE) $(CREATE_NORM_RULE_PYTHON) --html $(NORM_TAG_FILE_ARGS) $(NORM_RULE_DEF_ARGS) $(NORM_RULE_DOC2URL_ARGS) $@ $(DOCKER_QUOTE)
 	$(WORKDIR_TEARDOWN)
 
-$(BUILD_DIR)/%.check-xrefs: $(SRC_DIR)/%.adoc $(ALL_SRCS)
+$(BUILD_DIR)/%.check-xrefs: $(SRC_DIR)/%.adoc $(ALL_SRCS) $(IME_SVGS)
 	$(WORKDIR_SETUP)
 	$(DOCKER_CMD) $(DOCKER_QUOTE) $(ASCIIDOCTOR_HTML) -v $(OPTIONS) $(REQUIRES) $< 2>&1 | grep 'possible invalid reference' && exit 1 || [ $$? -eq 0 ] $(DOCKER_QUOTE)
 	@[ ! -f $@.workdir/$(BUILD_DIR)/$(notdir $*).html ] && exit 0 || python3 scripts/check_xref_fallbacks.py $@.workdir/$(BUILD_DIR)/$(notdir $*).html
@@ -283,4 +305,5 @@ docker-pull-latest:
 clean:
 	@echo "Cleaning up generated files..."
 	rm -rf $(BUILD_DIR)
+	rm -rf $(IME_SVG_DIR)
 	@echo "Cleanup completed."
