@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: CC-BY-SA-4.0
+# SPDX-License-Identifier: CC-BY-4.0
 """Tile register contents for different vector lengths.
 
 Four tiles of 8 columns (MLEN) by TFOLD = 4 rows, filled column by column:
@@ -8,18 +8,44 @@ and VL=32 with LMUL=2, where the tile spans two registers stacked vertically
 
 Present elements are drawn as numbered, outlined cells; blue arrows show the
 element order (down each column, then on to the top of the next column).
+
+The numbers are the tile element indices i < VL of the tile load/store
+instructions (VLEN/SEW = 32, TFOLD = 4); the cell of element i is computed
+with the Sail function tile_reg_idx (see spec_rules.py): register
+tile_reg_idx // L, drawn as one column per line of TFOLD elements. The
+arrows follow i.
 """
-from imefig import Figure, WHITE, PEACH_OUTLINE, TRAVERSE_MID
+from imefig import Figure, WHITE, PEACH_OUTLINE, TRAVERSE_MID, in_order
+from spec_rules import mlen, tile_reg_idx
 
 ORDER_LIGHT = "#87ccea"    # element order, LMUL=1 panels (sampled from the original)
 
-COLS, TFOLD = 8, 4
+# Configuration
+L = 32                     # VLEN/SEW: SEW-bit elements per register
+TFOLD = 4
+MLEN = mlen(L, TFOLD)      # 8 columns
+
 CW = 45                    # cell width
 SIZE = 25                  # label / caption font size
 NUM_SIZE = 22              # element number font size
 DIM = dict(sw=4, head=(15, 16), size=SIZE)   # dimension arrows
 
 fig = Figure(2162, 508, dpi=96)  # nominal 96 dpi (the PNG has 3779 px/m = 95.9866 dpi)
+
+
+def elements(vl, lmul):
+    """{cell: i} for the tile elements i < vl of an LMUL-register group.
+
+    Register reg = e // L of the group is drawn as rows reg × TFOLD ..
+    (reg + 1) × TFOLD - 1; its element e % L lies in column (line) e % L //
+    TFOLD, row e % TFOLD of that register.
+    """
+    cells = {}
+    for i in range(vl):
+        reg, e = divmod(tile_reg_idx(i, lmul, TFOLD, L), L)
+        line, k = divmod(e, TFOLD)
+        cells[reg * TFOLD + k, line] = i
+    return cells
 
 
 def panel(x, y, ch, lmul, vl, color, tfold_x, tfold_label_x, mlen_y, mlen_label, caption):
@@ -32,25 +58,23 @@ def panel(x, y, ch, lmul, vl, color, tfold_x, tfold_label_x, mlen_y, mlen_label,
     ``mlen_label`` (x, baseline). ``caption`` is the (centre x, baseline)
     of the caption.
     """
-    rows = TFOLD * lmul            # elements per column
-    bottom = y + rows * ch
-    fig.grid(x, y, COLS, rows, CW, ch, fill=WHITE, sw=1, outline=3, row_groups=TFOLD)
+    fig.grid(x, y, MLEN, TFOLD * lmul, CW, ch, fill=WHITE, sw=1, outline=3, row_groups=TFOLD)
 
-    # Present elements: element i sits in column i // rows, row i % rows.
-    for i in range(vl):
-        c, r = divmod(i, rows)
+    # Present elements: numbered, outlined cells.
+    cells = elements(vl, lmul)
+    order = in_order(cells)
+    for r, c in order:
         cx, cy = x + c * CW, y + r * ch
         fig.rect(cx + 6, cy + 5, CW - 10, ch - 7, stroke=PEACH_OUTLINE, sw=4, rx=8)
-        fig.text(cx + CW / 2 + 1, cy + ch / 2 + 1.5, str(i), size=NUM_SIZE, anchor="middle",
-                 valign="middle")
+        fig.text(cx + CW / 2 + 1, cy + ch / 2 + 1.5, str(cells[r, c]), size=NUM_SIZE,
+                 anchor="middle", valign="middle")
 
     # Element order: down each used column, then back up to the next one.
-    used = (vl + rows - 1) // rows
-    fig.zigzag(y + 10, bottom - 20, x + 24.5, CW, used, vertical=True, color=color, sw=4,
-               head=(15, 16), link_sw=2.5, link_from=(8, -12), link_to=(-3, 2))
+    fig.order_arrows(x, y, CW, ch, order, inset=(10, 20), across=24.5, color=color, sw=4,
+                     head=(15, 16), link_sw=2.5, link_from=(8, -12), link_to=(-3, 2))
 
     # Dimensions: MLEN across, one TFOLD per register down the left side.
-    fig.dim_h(x + 3, x + COLS * CW - 2, mlen_y, "MLEN", label_x=mlen_label[0],
+    fig.dim_h(x + 3, x + MLEN * CW - 2, mlen_y, "MLEN", label_x=mlen_label[0],
               label_y=mlen_label[1], **DIM)
     for k in range(lmul):
         y1 = y + k * TFOLD * ch + 3

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: CC-BY-SA-4.0
+# SPDX-License-Identifier: CC-BY-4.0
 """Minimal SVG drawing helpers for the Integrated Matrix Extension figures.
 
 Each ime-*.py script in this directory draws one figure with these helpers
@@ -23,6 +23,7 @@ the same intrinsic size as the image it replaces.
 
 import math
 import sys
+from collections import namedtuple
 from xml.sax.saxutils import escape
 
 # In the PDF, "Noto Sans" is resolved through asciidoctor-pdf's default
@@ -149,6 +150,74 @@ def _segments(s):
             segs.append((s[i:j], ""))
             i = j
     return segs
+
+
+# -- element orders -------------------------------------------------------------
+#
+# Grid cells are (row, column) pairs. A figure computes the number of each
+# cell, e.g. as {cell: number}; the helpers below turn such numbers into the
+# element order and into the straight runs that Figure.zigzag draws.
+
+def in_order(numbers):
+    """The cells of ``numbers`` (a dict {cell: number}) in number order."""
+    return sorted(numbers, key=numbers.get)
+
+
+def cell_box(cells):
+    """Bounding box (row0, col0, rows, cols) of a set of cells, which must
+    fill it completely (a rectangular block)."""
+    cells = set(cells)
+    r0, c0 = min(r for r, _ in cells), min(c for _, c in cells)
+    rows = max(r for r, _ in cells) - r0 + 1
+    cols = max(c for _, c in cells) - c0 + 1
+    if len(cells) != rows * cols:
+        raise ValueError("cells do not form a rectangular block")
+    return r0, c0, rows, cols
+
+
+# ``count`` parallel runs, along rows (or down columns if ``vertical``):
+# run n is row (column) ``line + n`` from column (row) ``start`` to ``end``.
+Zigzag = namedtuple("Zigzag", "vertical line count start end")
+
+
+def zigzags(order):
+    """Split an element order (a sequence of cells) into zigzags.
+
+    The order is cut into maximal straight runs of adjacent cells, left to
+    right along a row or top to bottom down a column; consecutive runs on
+    successive rows (columns) with the same extent form one :class:`Zigzag`,
+    i.e. one Figure.zigzag call. Raises ValueError for an order that is not
+    made of such runs (or has single-cell runs, whose direction is
+    ambiguous).
+    """
+    runs = []                       # (vertical, line, start, end)
+    i = 0
+    while i < len(order):
+        r, c = order[i]
+        j = i + 1
+        vertical = None
+        if j < len(order):
+            vertical = order[j] == (r + 1, c)
+            if not vertical and order[j] != (r, c + 1):
+                vertical = None
+        if vertical is None:
+            raise ValueError(f"no straight run at cell {order[i]}")
+        step = (1, 0) if vertical else (0, 1)
+        while j < len(order) and order[j] == (order[j - 1][0] + step[0],
+                                              order[j - 1][1] + step[1]):
+            j += 1
+        (r1, c1) = order[j - 1]
+        runs.append((vertical, c, r, r1) if vertical else (vertical, r, c, c1))
+        i = j
+    out = []
+    for vertical, line, start, end in runs:
+        z = out[-1] if out else None
+        if (z and z.vertical == vertical and z.start == start and z.end == end
+                and z.line + z.count == line):
+            out[-1] = z._replace(count=z.count + 1)
+        else:
+            out.append(Zigzag(vertical, line, 1, start, end))
+    return out
 
 
 class Figure:
@@ -328,6 +397,31 @@ class Figure:
                           *shifted(point(a0, i + 1), link_to), **link)
         return entry, shifted(point(a1, count - 1), link_from)
 
+    def order_arrows(self, x, y, cw, ch, order, inset, across, link_in=None, **kw):
+        """Element-order arrows along ``order``, a sequence of cells (r, c)
+        of a grid of ``cw`` × ``ch`` cells whose top-left corner is at (x, y).
+
+        The order is split into zigzags (:func:`zigzags`), each drawn with
+        :meth:`zigzag` (``kw`` are its style arguments). Each arrow starts
+        ``inset[0]`` after the leading edge of its first cell and ends
+        ``inset[1]`` before the trailing edge of its last cell, and runs
+        ``across`` from the top (left) edge of its row (column). If
+        ``link_sw`` is given, successive zigzags are linked like the arrows
+        within one, starting from ``link_in`` if given. Returns the exit
+        point of the last zigzag.
+        """
+        exit_ = link_in
+        for z in zigzags(order):
+            if z.vertical:
+                a0, a1 = y + z.start * ch + inset[0], y + (z.end + 1) * ch - inset[1]
+                c0, pitch = x + z.line * cw + across, cw
+            else:
+                a0, a1 = x + z.start * cw + inset[0], x + (z.end + 1) * cw - inset[1]
+                c0, pitch = y + z.line * ch + across, ch
+            _, exit_ = self.zigzag(a0, a1, c0, pitch, z.count, vertical=z.vertical,
+                                   link_in=exit_ if kw.get("link_sw") else None, **kw)
+        return exit_
+
     # -- composite helpers ----------------------------------------------------
 
     def fill_cells(self, x, y, cols, rows, cw, ch, fill):
@@ -355,7 +449,8 @@ class Figure:
 
         ``fill`` is as for :meth:`fill_cells`. ``outline`` is the stroke
         width of the outer border (default ``sw``). ``labels(r, c)`` returns
-        the text centred in a cell (or None), in font size ``size`` (default
+        the text centred in a cell (or None); ``labels`` may also be a dict
+        {(r, c): text}. The font size is ``size`` (default
         half the smaller cell side). ``col_groups`` / ``row_groups`` draw
         heavier lines (of width ``outline``) every that many columns / rows,
         e.g. between the registers of a group.
@@ -371,7 +466,7 @@ class Figure:
             fs = size or min(cw, ch) * 0.5
             for r in range(rows):
                 for c in range(cols):
-                    t = labels(r, c)
+                    t = labels.get((r, c)) if isinstance(labels, dict) else labels(r, c)
                     if t is not None and t != "":
                         self.cell_text(x, y, cw, ch, r, c, str(t), size=fs)
         heavy = dict(stroke=stroke, sw=outline)

@@ -1,17 +1,26 @@
-# SPDX-License-Identifier: CC-BY-SA-4.0
+# SPDX-License-Identifier: CC-BY-4.0
 """Block scaling of a matrix multiply-accumulate, W=4, SEW=16, LMUL=1.
 
 A (4-bit, 16 rows) times B (16 columns) accumulates into C (16-bit). Each row
 of A has one 8-bit scale in the scale_A strip, each column of B one scale in
 the scale_B strip (small arrows with indices 1..16). The magenta arrow (row 3
 of A) and the yellow arrow (column 4 of B) meet at the C element that uses
-both scales. Heavier lines in C separate groups of W=4 columns.
+both scales. Heavier lines in C separate its EMUL_C vector registers of
+TFOLD=4 columns each.
+
+The configuration is VLEN = 1024, SEW = 16, TFOLD = 4, W = 4, LMUL = 1 and
+block size 16; the tile sizes (MLEN, K_eff), the register columns of C, the
+number of scale blocks (one) and the element widths are computed from it
+with the microscaling rules (spec_rules.Mx).
 """
 from imefig import (Figure, A_PEACH, A_SCALE_PINK, B_SCALE_YELLOW, MAGENTA, MX_B_BLUE,
                     MX_C_GREEN)
+from spec_rules import SW, Mx
 
-N = 16                  # rows of A / columns of B
-W = 4                   # column grouping in C
+MX = Mx(vlen=1024, sew=16, tfold=4, w=4, lmul=1, block_size=16)
+N = MX.mlen             # 16: rows of A and C, columns of B and C, scale indices
+K = MX.keff             # 16: columns of A, rows of B
+assert MX.s_blocks == 1  # one scale per row of A and per column of B
 CW = 22                 # cell width of A, B, C and scale_B
 X_A = 135               # left edge of A
 X_B = 509               # left edge of B and C
@@ -51,15 +60,15 @@ def row_y(r):
     return Y_C + (r + 0.5) * RH
 
 
-# --- A and C (heavier lines between the W-column groups of C) ---------------
-fig.grid(X_A, Y_C, N, N, CW, RH, fill=A_PEACH, outline=OUTLINE)
-fig.grid(X_B, Y_C, N, N, CW, RH, fill=MX_C_GREEN, outline=OUTLINE, col_groups=W)
+# --- A and C (heavier lines between the TFOLD-wide registers of C) ----------
+fig.grid(X_A, Y_C, K, N, CW, RH, fill=A_PEACH, outline=OUTLINE)
+fig.grid(X_B, Y_C, N, N, CW, RH, fill=MX_C_GREEN, outline=OUTLINE, col_groups=MX.tfold)
 
 # --- B (first row taller than the rest) -------------------------------------
 B_W = N * CW
 fig.rect(X_B, Y_B, B_W, Y_B_END - Y_B, fill=MX_B_BLUE, stroke=None)
-rh_b = (Y_B_END - Y_B_ROW1) / (N - 1)
-for r in range(N - 1):
+rh_b = (Y_B_END - Y_B_ROW1) / (K - 1)
+for r in range(K - 1):
     y = Y_B_ROW1 + r * rh_b
     fig.line(X_B, y, X_B + B_W, y)
 for c in range(1, N):
@@ -90,10 +99,10 @@ fig.arrow(col_x(COL), Y_B + 1, col_x(COL), row_y(ROW) - 5,
 # --- labels ----------------------------------------------------------------
 fig.text(514, 23, "scale_B", size=LABEL, weight="bold")
 fig.text(866, 144, "B", size=LABEL, weight="bold")
-for x, name, bits in [(30, "scale_A", "8bit"), (139.5, "A", "4bit"), (513.5, "C", "16bit")]:
+for x, name, bits in [(30, "scale_A", SW), (139.5, "A", MX.eew), (513.5, "C", MX.sew)]:
     fig.text(x, NAME_Y, name, size=LABEL, weight="bold")
-    fig.text(x - 1, BITS_Y, bits, size=NOTE)
-for i, s in enumerate(["W=4", "SEW=16", "LMUL=1"]):
+    fig.text(x - 1, BITS_Y, f"{bits}bit", size=NOTE)
+for i, s in enumerate([f"W={MX.w}", f"SEW={MX.sew}", f"LMUL={MX.lmul}"]):
     fig.text(PARAM_X, PARAM_Y + PARAM_DY * i, s, size=PARAM)
 
 fig.save()
