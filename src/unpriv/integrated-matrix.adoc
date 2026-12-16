@@ -1296,7 +1296,7 @@ constrain the behavior further, for example by requiring the exception.
 
 [#ime-geometry-fig]
 .Geometry of matrix tiles and element ordering for `VLEN`/`SEW` (vector length in C element width) = 32 and `KLEN`=4. Vector register groups are interpreted as 2D tiles. Vector element indices show the tile element order. (a) Non-widening case (`W`=1) with A, B, and C having the same `SEW`. (b) Double-widening case (`W`=2) with A and B at half the `SEW` of C, with two narrow input elements packed into each `SEW`-wide storage position.
-image::png/ime-geometry.png[width=100%, align=center, alt="Diagram of matrix tile geometry and multiplier configuration parameters."]
+image::ime/ime-geometry.svg[width=100%, align=center, alt="Diagram of matrix tile geometry and multiplier configuration parameters."]
 
 The effective K-dimension of the multiplication (shared inner dimension of A and B^T^) is determined by `KLEN` from `vtype`, scaled by a per-instruction widening factor `W` and further multiplied by `LMUL`:
 
@@ -1313,7 +1313,7 @@ Executing any Zvvm instruction when `vtype.vlmul` does not encode an integer `LM
 
 [#ime-tile-lmul-fig]
 .`LMUL` scaling of matrix tiles for `LMUL`=2 (left) and `LMUL`=4 (right).
-image::png/ime-tile-lmul_2_4.png[width=100%, align=center, alt="Diagram showing LMUL scaling of matrix tiles."]
+image::ime/ime-tile-lmul_2_4.svg[width=100%, align=center, alt="Diagram showing LMUL scaling of matrix tiles."]
 
 [NOTE]
 ====
@@ -2095,7 +2095,7 @@ instruction consumes as a sub-dot-product.
 
 [#ime-tile-widening-fig]
 .Element distribution and tile geometry example for `L`=32, `SEW` wide elements (left), two `SEW`/2 wide elements packed per `SEW` (middle), and four `SEW`/4 wide elements per `SEW` (right). Widening by a factor `W` (with the corresponding packing of `W` narrow elements per `SEW`-wide slot) increases the effective K dimension of the tile by a factor of `W`.
-image::png/ime-tile-widening.png[align="center"]
+image::ime/ime-tile-widening.svg[align="center"]
 
 ===== Byte-sized and wider elements (`EEW` ≥ 8)
 
@@ -2966,7 +2966,7 @@ activation tensors with outliers.
 
 [#ime-block-scaling-mul]
 .Block scaling multiplication example with `SEW`=16, `KLEN`=4, `W`=4, `LMUL`=1. Block scales are applied along rows of A~tile~ and columns of B~tile~^T^.
-image::png/ime-block-scaling.png[align="center", width="50%"]
+image::ime/ime-block-scaling.svg[align="center", width="50%"]
 
 The Integrated Matrix extensions support microscaling on widening
 floating-point multiply-accumulate instructions by encoding `vm=0` in the
@@ -3175,7 +3175,7 @@ Each 8-bit field has the E8M0 interpretation defined in
 
 [#ime-block-scale-v0]
 .E8M0 block scales are folded into `v0` as 16-bit paired-scale elements, separated by the row stride `R` = `KLEN` × `SEW` / `pw`. Each paired-scale element supplies `scale_A` and `scale_B` for up to `block_size` consecutive logical input elements along the K dimension in the corresponding row of A~tile~ and column of B~tile~^T^; the final block may contain fewer elements. `block_size` is 32 when `bs=0` and 16 when `bs=1`. In matrix-tile representation, `v0` has the paired scales arranged in the correct scale rows. In a multi-lane setup, the scales are distributed across the lanes appropriately.
-image::png/ime-mx-v0-format.png[width="80%", align="center"]
+image::ime/ime-mx-v0-format.svg[width="80%", align="center"]
 
 Let `sw` be the width in bits of one encoded scale and `pw` = 2 × `sw`
 the width of a paired-scale element. For every scale format defined by this
@@ -3235,7 +3235,7 @@ of partial columns or padding.
 
 [#ime-mx-v0-lanes]
 .Example of the E8M0 8-bit-scale/16-bit-pair layout in a 4-lane setup for two blocks per row of A~tile~ and per column of B~tile~^T^. The red lines symbolize the split of the vector register group across the lanes. The `R`-strided scale distribution in `v0` leads to the correct lane-wise block-scale layout.
-image::png/ime-mx-v0-lanes.png[width="69%", align="center"]
+image::ime/ime-mx-v0-lanes.svg[width="69%", align="center"]
 
 **Physical-layout capacity proof:**
 
@@ -3681,7 +3681,7 @@ packed logical elements.
 
 [#ime-load-store-geometry]
 .Loading a matrix tile from memory for `LMUL`=1. The matrix is laid out linearly in memory; the leading dimension `LD` specifies its row size in (a) or column size in (b). Element indices represent element offsets in memory. Blue arrows indicate the data ordering in memory and in the vector register group.
-image::png/ime-load-store-geometry.png[align="center"]
+image::ime/ime-load-store-geometry.svg[align="center"]
 
 If (`rs2`) = 0, the leading dimension `LD` defaults to the _natural dimension_
 of the transfer, which differs between the order-preserving and the
@@ -3741,7 +3741,7 @@ non-divisible transfer length additionally transfers a partial line.
 
 [#ime-load-store-vl]
 .Examples of element distribution for full and reduced vector-length matrix-tile load/store operations.
-image::png/ime-load-store-vl.png[width="100%"]
+image::ime/ime-load-store-vl.svg[width="100%"]
 
 ==== Instructions
 
@@ -3851,7 +3851,7 @@ Order-preserving tile loads/stores with `LMUL > 1` offer optimization opportunit
 ====
 [#ime-vmtls-lmul]
 .Order-preserving tile loads/stores with `LMUL` > 1 for row-major and column-major memory layouts.
-image::png/ime-vmtls-lmul.png[align="center", width="90%"]
+image::ime/ime-vmtls-lmul.svg[align="center", width="90%"]
 
 [#zvvmttls,reftext=Transposing load/store instructions for matrix tiles]
 === Zvvmttls: Extension for loading and storing vector register groups interpreted as transposed 2D matrix tiles
@@ -3872,7 +3872,7 @@ not a transpose of the individual logical elements.
 
 [#ime-vmttl-fig]
 .Transposing load examples with `LMUL` = 1 (left) and `LMUL` = 2 (right). Indices label `SEW`-bit elements in the row-major matrix in memory. Light-blue arrows indicate the memory/vector-register access order.
-image::png/ime-vmttl-lmul.png[width=100%, align=center, alt="Depiction of transposing load with vmttl.v for LMUL=1 and LMUL=2."]
+image::ime/ime-vmttl-lmul.svg[width=100%, align=center, alt="Depiction of transposing load with vmttl.v for LMUL=1 and LMUL=2."]
 
 ==== Instructions
 
