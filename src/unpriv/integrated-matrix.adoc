@@ -214,8 +214,25 @@ values of `EMUL_C`, for all possible values of (`VLEN`/`SEW`) are shown
 in <<ime-emulc-table>>.
 
 [#ime-emulc-table]
-.Architecturally permissible values of `KLEN` for different values of `L` = (`VLEN`/`SEW`). Each entry shows the resulting multiplicity `EMUL_C` of the vector register group holding tile C.
-image::png/ime-emulc-table.png[width=80%, align=center, alt="Table of choices of `KLEN` as a function of (`VLEN`/`SEW`)."]
+.Architecturally permissible values of `KLEN` for different values of `L` = (`VLEN`/`SEW`). Each entry shows the resulting multiplicity `EMUL_C` of the vector register group holding tile C; "–" marks an impermissible `KLEN`.
+[cols="1h,7*1",options="header",width=80%,align=center]
+|===
+| `L` \ `KLEN` | 1 | 2 | 4 | 8 | 16 | 32 | 64
+| 1 | 1 | – | – | – | – | – | –
+| 2 | 2 | – | – | – | – | – | –
+| 4 | 4 | 1 | – | – | – | – | –
+| 8 | 8 | 2 | – | – | – | – | –
+| 16 | 16 | 4 | 1 | – | – | – | –
+| 32 | – | 8 | 2 | – | – | – | –
+| 64 | – | 16 | 4 | 1 | – | – | –
+| 128 | – | – | 8 | 2 | – | – | –
+| 256 | – | – | 16 | 4 | 1 | – | –
+| 512 | – | – | – | 8 | 2 | – | –
+| 1024 | – | – | – | 16 | 4 | 1 | –
+| 2048 | – | – | – | – | 8 | 2 | –
+| 4096 | – | – | – | – | 16 | 4 | 1
+| 8192 | – | – | – | – | – | 8 | 2
+|===
 
 We see in <<ime-emulc-table>> that the majority of cases permit either two or three `KLEN` values.
 Furthermore, in those cases the corresponding values for `EMUL_C` are either `EMUL_C` ∈ {1, 4, 16} or `EMUL_C` ∈ {2, 8}.
