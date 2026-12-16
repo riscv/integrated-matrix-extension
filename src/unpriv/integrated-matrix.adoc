@@ -157,7 +157,7 @@ The three possible configurations in this case are shown in <<ime-single-vec-reg
 
 [#ime-single-vec-reg-geometry]
 .Geometry of matrix tiles fitting in a single vector register for `VLEN` = 512 and `SEW` = 32. (In general, for (`VLEN`/`SEW`) = 16.) There are three architecturally permissible values of `KLEN`, with corresponding values of `MLEN`. (a) `KLEN` = 1, `MLEN` = 16. (b) `KLEN` = 2, `MLEN` = 8. (c) `KLEN` = 4, `MLEN` = 4.
-image::png/ime-single-vec-reg-geometry.png[width=50%, align=center, alt="Diagram of tile geometry for a single vector register."]
+image::ime/ime-single-vec-reg-geometry.svg[width=50%, align=center, alt="Diagram of tile geometry for a single vector register."]
 
 In the full-column case, the A and B tiles that fit in a single vector register have shape `MLEN` × `KLEN`, while the fixed physical C tile has shape `MLEN` × `MLEN`; these shapes depend on `KLEN`.
 Correspondingly, the multiplicity of the vector register group holding tile C, `EMUL_C`, is also a function of `KLEN`, `EMUL_C` = `MLEN` ÷ `KLEN` = (`VLEN`/`SEW`) ÷ `KLEN`^2^.
@@ -165,7 +165,7 @@ The three possible configurations for `VLEN` = 512 and `SEW` = 32 are shown in <
 
 [#ime-emulc-examples]
 .Geometry of the computation of C ← A × B^T^ + C for `VLEN` = 512 and `SEW` = 32. (In general, for (`VLEN`/`SEW`) = 16.) There are three architecturally permissible values of `KLEN`; each value affects the shapes of the A, B, and C tiles, including the multiplicity `EMUL_C` of the vector register group holding the accumulator tile C. (a) `KLEN` = 1, `MLEN` = 16, `EMUL_C` = 16. (b) `KLEN` = 2, `MLEN` = 8, `EMUL_C` = 4. (c) `KLEN` = 4, `MLEN` = 4, `EMUL_C` = 1.
-image::png/ime-emulc-examples.png[width=80%, align=center, alt="Diagram of C ← A × B^T^ + C computation for different choices of `KLEN`."]
+image::ime/ime-emulc-examples.svg[width=80%, align=center, alt="Diagram of C ← A × B^T^ + C computation for different choices of `KLEN`."]
 
 We now introduce the third restriction on `KLEN`.
 This indirect restriction arises because the 32 vector registers must hold tiles A, B, and C.
@@ -178,11 +178,11 @@ The two possible configurations for `VLEN` = 1024 and `SEW` = 32 are shown in <<
 
 [#ime-vec-reg-geometry-L32]
 .Geometry of matrix tiles fitting in a single vector register for `VLEN` = 1024 and `SEW` = 32. (In general, for (`VLEN`/`SEW`) = 32.) There are two architecturally permissible values of `KLEN`, with corresponding values of `MLEN`. (a) `KLEN` = 2, `MLEN` = 16. (b) `KLEN` = 4, `MLEN` = 8.
-image::png/ime-vec-reg-geometry-L32.png[width=50%, align=center, alt="Diagram of tile geometry for a single vector register."]
+image::ime/ime-vec-reg-geometry-L32.svg[width=50%, align=center, alt="Diagram of tile geometry for a single vector register."]
 
 [#ime-emulc-examples-L32]
 .Geometry of the computation of C ← A × B^T^ + C for `VLEN` = 1024 and `SEW` = 32. (In general, for (`VLEN`/`SEW`) = 32.) There are two architecturally permissible values of `KLEN`; each value affects the shapes of the A, B, and C tiles, including the multiplicity `EMUL_C` of the vector register group holding the accumulator tile C. (a) `KLEN` = 2, `MLEN` = 16, `EMUL_C` = 8. (b) `KLEN` = 4, `MLEN` = 8, `EMUL_C` = 2.
-image::png/ime-emulc-examples-L32.png[width=80%, align=center, alt="Diagram of C ← A × B^T^ + C computation for different choices of `KLEN`."]
+image::ime/ime-emulc-examples-L32.svg[width=80%, align=center, alt="Diagram of C ← A × B^T^ + C computation for different choices of `KLEN`."]
 
 In general, let `L` = (`VLEN`/`SEW`), where `L` is a power of two
 greater than or equal to 1.
@@ -531,7 +531,7 @@ The overall shape of the result C is either square, if `EMUL_C` ∈ {1, 4, 16}, 
 
 [#ime-portable-microkernel]
 .Geometry of the five microkernel variants. (a) `EMUL_C`=16, `KLEN`=(`VLEN`/`SEW`)^½^ ÷ 4. (b) `EMUL_C`=8, `KLEN`=((`VLEN`/`SEW`) ÷ 2)^½^ ÷ 2. (c) `EMUL_C`=4, `KLEN`=(`VLEN`/`SEW`)^½^ ÷ 2. (d) `EMUL_C`=2, `KLEN`=((`VLEN`/`SEW`) ÷ 2)^½^. (e) `EMUL_C`=1, `KLEN`=(`VLEN`/`SEW`)^½^.
-image::png/ime-portable-microkernel.png[width=100%, align=center, alt="Diagram of geometry for five microkernels."]
+image::ime/ime-portable-microkernel.svg[width=100%, align=center, alt="Diagram of geometry for five microkernels."]
 
 In the `EMUL_C=16` specialization, the sixteen-register accumulator
 occupies `v16` through `v31`, and each `vfmmacc.vv` updates the complete
