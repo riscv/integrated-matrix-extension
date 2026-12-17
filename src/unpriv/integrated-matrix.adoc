@@ -3645,10 +3645,10 @@ configuration.
 
 A geometry-specialized sequence should encode the exact value in the
 nonzero instruction-`TFOLD` field. In the template below, `TFOLD_IMM` denotes
-one of `TL1`, `TL2`, `TL4`, `TL8`, `TL16`, `TL32`, or `TL64`, and its value equals
+one of `TF1`, `TF2`, `TF4`, `TF8`, `TF16`, `TF32`, or `TF64`, and its value equals
 the compute-time selected `TFOLD` and `R`. An instantiated sequence replaces
 `TFOLD_IMM` with the corresponding concrete assembler token; for example,
-compute-time `TFOLD=4` uses `TL4`.
+compute-time `TFOLD=4` uses `TF4`.
 
 [source,asm]
 ----
@@ -3823,12 +3823,12 @@ image::svg/ime-load-store-vl.svg[width="100%"]
 
 All tile load/store instructions support two optional operands that follow `rs2` in the assembly syntax:
 
-* An immediate `TFOLD_IMM` (one of `TL1`, `TL2`, `TL4`, `TL8`, `TL16`, `TL32`, `TL64`), which overrides `tfold[2:0]` from `vtype` for the duration of that instruction.
+* An immediate `TFOLD_IMM` (one of `TF1`, `TF2`, `TF4`, `TF8`, `TF16`, `TF32`, `TF64`), which overrides `tfold[2:0]` from `vtype` for the duration of that instruction.
   When omitted, the dynamic `TFOLD` from `vtype` is used.
 * A _mask_ specifier `v0.t`, which enables element-level masking using `v0` as the mask register.
   When omitted, all elements are unmasked.
 
-When both are present, the immediate `TFOLD` precedes the mask: `vmtts.v v4,(a0),a1,TL64,v0.t`.
+When both are present, the immediate `TFOLD` precedes the mask: `vmtts.v v4,(a0),a1,TF64,v0.t`.
 
 Tile load and store instructions follow the standard vector element-status semantics, except that a tile load always leaves inactive and tail destination elements undisturbed: the tail-agnostic (`vtype.vta`) and mask-agnostic (`vtype.vma`) fill policies do not apply to tile loads. This matches the operational pseudocode, which writes only active body elements, and the undisturbed-without-read tile philosophy described in <<integrated-matrix-c-tile-tail-policy>>.
 
@@ -3954,12 +3954,12 @@ image::svg/ime-vmttl-lmul.svg[width=100%, align=center, alt="Depiction of transp
 
 All tile load/store instructions support two optional operands that follow `rs2` in the assembly syntax:
 
-* An immediate `TFOLD_IMM` (one of `TL1`, `TL2`, `TL4`, `TL8`, `TL16`, `TL32`, `TL64`), which overrides `tfold[2:0]` from `vtype` for the duration of that instruction.
+* An immediate `TFOLD_IMM` (one of `TF1`, `TF2`, `TF4`, `TF8`, `TF16`, `TF32`, `TF64`), which overrides `tfold[2:0]` from `vtype` for the duration of that instruction.
   When omitted, the dynamic `TFOLD` from `vtype` is used.
 * A _mask_ specifier `v0.t`, which enables element-level masking using `v0` as the mask register.
   When omitted, all elements are unmasked.
 
-When both are present, the immediate `TFOLD` precedes the mask: `vmtts.v v4,(a0),a1,TL64,v0.t`.
+When both are present, the immediate `TFOLD` precedes the mask: `vmtts.v v4,(a0),a1,TF64,v0.t`.
 
 Tile load and store instructions follow the standard vector element-status semantics, except that a tile load always leaves inactive and tail destination elements undisturbed: the tail-agnostic (`vtype.vta`) and mask-agnostic (`vtype.vma`) fill policies do not apply to tile loads. This matches the operational pseudocode, which writes only active body elements, and the undisturbed-without-read tile philosophy described in <<integrated-matrix-c-tile-tail-policy>>.
 
@@ -4620,12 +4620,12 @@ where each bracketed component is omitted when not applicable.
 * The canonical suffix ordering for tile load/store long-form names is:
 
 ----
-{type-suffix}[_as_e{S}][_TL{N}][_m]
+{type-suffix}[_as_e{S}][_TF{N}][_m]
 ----
 
 The optional `_as_e{S}` qualifier is defined in
 <<integrated-matrix-storage-width-load-store-intrinsics>>. The
-`_TL{N}` immediate-`TFOLD` qualifier precedes `_m`, and `_m` always
+`_TF{N}` immediate-`TFOLD` qualifier precedes `_m`, and `_m` always
 appears last.
 
 [#integrated-matrix-intrinsic-compute-geometry]
@@ -5282,8 +5282,8 @@ semantics continue to constrain optimization and scheduling.
 The load intrinsics accept a base pointer, a leading-dimension `ld` in
 storage elements, and a final vector-length `vl`, returning the loaded vector
 type. The store intrinsics also accept the source vector and return `void`.
-Forms without a `_TL{N}` qualifier require an explicit `size_t tfold`
-argument immediately before the final `size_t vl` argument. The `_TL{N}`
+Forms without a `_TF{N}` qualifier require an explicit `size_t tfold`
+argument immediately before the final `size_t vl` argument. The `_TF{N}`
 forms specify the exact nonzero `TFOLD` in the intrinsic name and do not
 take a `tfold` argument. Neither family relies on a `TFOLD` left by an
 earlier selector or vector operation.
@@ -5309,7 +5309,7 @@ The program shall supply an in-domain value that is architecturally
 permissible and implementation-supported for the execution-time (`VLEN`,
 storage `SEW`) configuration. All other legality requirements in
 <<integrated-matrix-tile-ls-legality>> also apply. There is no vector-length
-divisibility precondition: both runtime-`TFOLD` and `_TL{N}` forms retain the
+divisibility precondition: both runtime-`TFOLD` and `_TF{N}` forms retain the
 exact `VL`-defined transfer body, including any partial final line, subject
 to masking and the existing element-status rules.
 For an `_as_e{S}` form, support and legality are evaluated with `SEW=S`,
@@ -5323,7 +5323,7 @@ at compile time and may diagnose a geometry proved unsupported for the
 compilation target. If a runtime call violates these domain or support
 preconditions, the C interface does not guarantee a diagnostic or a
 particular trap. This does not change the ISA legality rules or the
-existing exception contract of the `_TL{N}` forms.
+existing exception contract of the `_TF{N}` forms.
 
 For calls satisfying these preconditions, the compiler shall arrange for
 the transfer to use the exact `tfold` argument. A different value shall
@@ -5515,7 +5515,7 @@ storage element is `S / logical_EEW`.
 
 The `ld` and `vl` arguments of an `_as_e{S}` intrinsic are counted in
 storage elements of width `S`, not in logical narrow elements. The runtime
-`tfold` argument (or the `_TL{N}` qualifier) supplies the exact `TFOLD`
+`tfold` argument (or the `_TF{N}` qualifier) supplies the exact `TFOLD`
 used with that storage `SEW`; `tfold * LMUL` is a number of storage
 elements, not logical narrow elements. No numeric conversion is performed.
 The operation is a bit-preserving load or store of packed storage elements.
@@ -5632,13 +5632,13 @@ elements.
 [#integrated-matrix-immediate-lambda-mask-qualifiers,reftext="Immediate-TFOLD and mask qualifiers"]
 *Immediate-`TFOLD` and mask qualifiers*
 
-When an immediate `TFOLD` override is required, a `_TL{N}` variant
+When an immediate `TFOLD` override is required, a `_TF{N}` variant
 encodes the requested value, where `N` ∈ {`1`, `2`, `4`, `8`, `16`, `32`,
 `64`}, directly in the intrinsic name. The compiler can statically verify
 that `N` is an encodable nonzero `TFOLD` value and can place its
 corresponding three-bit encoding in the instruction-immediate field. These
 forms retain their existing signatures and do not accept a `tfold`
-argument. The `_TL{N}` value is exact and does not depend on the incoming
+argument. The `_TF{N}` value is exact and does not depend on the incoming
 `vtype.tfold` value.
 
 Encodability, architectural permissibility, and implementation support are
@@ -5650,20 +5650,20 @@ supported for the execution-time (`VLEN`, `SEW`) configuration, the tile
 load/store instruction raises an illegal-instruction exception as specified
 in <<integrated-matrix-tile-ls-legality>>.
 
-A compiler may diagnose a `_TL{N}` intrinsic when the selected compilation
+A compiler may diagnose a `_TF{N}` intrinsic when the selected compilation
 target proves that `N` is unsupported. Such a diagnostic is not required
 when target support cannot be determined statically.
 
 [source,c]
 --
 /* vmtl.v with tfold=4: */
-vint32m1_t   __riscv_vmtl_v_i32m1_TL4  (const int32_t *base, size_t ld, size_t vl);
+vint32m1_t   __riscv_vmtl_v_i32m1_TF4  (const int32_t *base, size_t ld, size_t vl);
 /* vmts.v with tfold=4: */
-void         __riscv_vmts_v_i32m1_TL4  (int32_t *base, size_t ld, vint32m1_t vs3, size_t vl);
+void         __riscv_vmts_v_i32m1_TF4  (int32_t *base, size_t ld, vint32m1_t vs3, size_t vl);
 /* vmttl.v with tfold=4: */
-vint32m1_t   __riscv_vmttl_v_i32m1_TL4 (const int32_t *base, size_t ld, size_t vl);
+vint32m1_t   __riscv_vmttl_v_i32m1_TF4 (const int32_t *base, size_t ld, size_t vl);
 /* vmtts.v with tfold=4: */
-void         __riscv_vmtts_v_i32m1_TL4 (int32_t *base, size_t ld, vint32m1_t vs3, size_t vl);
+void         __riscv_vmtts_v_i32m1_TF4 (int32_t *base, size_t ld, vint32m1_t vs3, size_t vl);
 --
 
 Tile load and store intrinsics support an optional mask through the
@@ -5710,15 +5710,15 @@ void __riscv_vmtts_v_i32m1_m (vbool32_t mask, int32_t *base, size_t ld, vint32m1
     size_t tfold, size_t vl);
 --
 
-The `_TL{N}` (immediate-`TFOLD`) and `_m` (masked) qualifiers are orthogonal
-and may be combined. `_TL{N}` precedes `_m` per the canonical suffix order:
+The `_TF{N}` (immediate-`TFOLD`) and `_m` (masked) qualifiers are orthogonal
+and may be combined. `_TF{N}` precedes `_m` per the canonical suffix order:
 
 [source,c]
 --
 /* vmtl.v with tfold=4 and a mask: */
-vint8m1_t __riscv_vmtl_v_i8m1_K4_m (vbool8_t mask, const int8_t *base, size_t ld, size_t vl);
+vint8m1_t __riscv_vmtl_v_i8m1_TF4_m (vbool8_t mask, const int8_t *base, size_t ld, size_t vl);
 /* vmts.v with tfold=4 and a mask: */
-void      __riscv_vmts_v_i8m1_K4_m (vbool8_t mask, int8_t *base, size_t ld, vint8m1_t vs3, size_t vl);
+void      __riscv_vmts_v_i8m1_TF4_m (vbool8_t mask, int8_t *base, size_t ld, vint8m1_t vs3, size_t vl);
 --
 
 For example, an FP16 logical tile loaded from 32-bit storage uses the
@@ -5738,7 +5738,7 @@ vfloat16m2_t __riscv_vmtl_v_f16m2_as_e32_m(vbool16_t mask, const uint32_t *base,
     size_t tfold, size_t vl);
 
 /* An immediate TFOLD qualifier does not change the mask ratio. */
-vfloat16m1_t __riscv_vmtl_v_f16m1_as_e32_K4_m(vbool32_t mask, const uint32_t *base, size_t ld, size_t vl);
+vfloat16m1_t __riscv_vmtl_v_f16m1_as_e32_TF4_m(vbool32_t mask, const uint32_t *base, size_t ld, size_t vl);
 ----
 
 Example: loading FP16 input tiles for an FP16-by-FP16 to FP32
