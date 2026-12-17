@@ -1,25 +1,36 @@
-# SPDX-License-Identifier: CC-BY-SA-4.0
+# SPDX-License-Identifier: CC-BY-4.0
 """Layout of the microscaling scales in v0.
 
 Top: v0 as a linear sequence of 16-bit elements, split into rows of row
-stride R (here 8 elements). Each row starts with alternating A-scale (pink)
-and B-scale (yellow) elements forming scale pairs; the rest of the row is
-unused scale space. Bottom: the same v0 contents viewed as a matrix tile, one
-v0 row per tile row, with red lines every fourth row.
+stride R (here 4 elements, 8 cells). Each row starts with alternating
+A-scale (pink) and B-scale (yellow) cells forming scale pairs; the rest of
+the row is unused scale space. Bottom: the same v0 contents viewed as a
+matrix tile, one v0 row per tile row, with red lines every fourth row
+(between lanes).
+
+Each cell is one 8-bit scale, i.e. half of a 16-bit (pw) scale pair. The
+layout is computed with the microscaling rules (spec_rules.Mx) for the
+configuration of the lanes figure (ime-mx-v0-lanes): VLEN = 1024, SEW = 16,
+TFOLD = 4, W = 4, LMUL = 2, block size 16, giving MLEN = 16 rows, row
+stride R = 4 pairs (8 cells) and S_blocks = 2 active pairs per row; the
+register is split into 4 lanes of MLEN/4 rows.
 """
 from imefig import Figure, WHITE, BLACK, ARROW_BLUE, A_SCALE_PINK, B_SCALE_YELLOW, LANE_RED
+from spec_rules import PW, Mx
 
-R = 8                       # row stride in elements
+MX = Mx(vlen=1024, sew=16, tfold=4, w=4, lmul=2, block_size=16)
+LANES = 4                   # example implementation: lanes of MLEN/LANES rows
+ROW_CELLS = 2 * MX.r        # 8: cells (8-bit scales) per row stride of R pairs
 N_ROWS_STRIP = 4            # rows drawn in the linear strip
-SCALES = [A_SCALE_PINK, B_SCALE_YELLOW, A_SCALE_PINK, B_SCALE_YELLOW]  # leading elements
+SCALE_FILL = {"A": A_SCALE_PINK, "B": B_SCALE_YELLOW}
 CW, CH = 27, 24             # element size
 
 # Linear strip
 STRIP_X, STRIP_Y = 46, 72
-ROW_W = R * CW
+ROW_W = ROW_CELLS * CW
 # Matrix tile
 TILE_X, TILE_Y = 370, 313
-TILE_ROWS = 16
+TILE_ROWS = MX.mlen
 TILE_RH = (700 - TILE_Y) / TILE_ROWS
 
 TEXT = 16.5
@@ -30,13 +41,14 @@ fig = Figure(967, 715, dpi=96)  # nominal 96 dpi (the PNG has 3779 px/m = 95.986
 
 
 def elem_fill(c):
-    """Fill of element c (0-based) within a row."""
-    return SCALES[c] if c < len(SCALES) else WHITE
+    """Fill of cell c (0-based) within a row: A or B scale, or padding."""
+    scale = MX.v0_byte(c)
+    return SCALE_FILL[scale[0]] if scale else WHITE
 
 
 # --- linear strip ------------------------------------------------------------
-n = R * N_ROWS_STRIP
-fig.grid(STRIP_X, STRIP_Y, n, 1, CW, CH, fill=lambda r, c: elem_fill(c % R))
+n = ROW_CELLS * N_ROWS_STRIP
+fig.grid(STRIP_X, STRIP_Y, n, 1, CW, CH, fill=lambda r, c: elem_fill(c % ROW_CELLS))
 for k in range(N_ROWS_STRIP + 1):           # blue row boundaries
     x = STRIP_X + k * ROW_W
     fig.line(x - 0.5, 34, x - 0.5, 121, stroke=ARROW_BLUE, sw=2)
@@ -48,10 +60,12 @@ fig.line(916, 89.5, 943, 89.5, stroke=BLACK, sw=2, dash="1 4")
 
 # row stride dimension (label left-aligned, not centred)
 fig.arrow(STRIP_X, 44, STRIP_X + ROW_W, 44, sw=3, both=True, head=(9, 9))
-fig.text(69, 31.5, "row stride R × 16b elements", size=SMALL)
+fig.text(69, 31.5, f"row stride R × {PW}b elements", size=SMALL)
 
-# scale-pair braces under row 0
-for i, lines in enumerate([("first", "scale", "pair"), ("2nd", "scale", "pair")]):
+# scale-pair braces under row 0, one per active pair
+PAIR_LABELS = [("first", "scale", "pair"), ("2nd", "scale", "pair")]
+assert len(PAIR_LABELS) == MX.s_blocks
+for i, lines in enumerate(PAIR_LABELS):
     x1 = STRIP_X + 2 * i * CW
     x2 = x1 + 2 * CW
     fig.brace_h(x1, x2, 106, **BRACE)
@@ -79,9 +93,9 @@ fig.polygon([(XC - SHAFT, Y0), (XC + SHAFT, Y0), (XC + SHAFT, Y_HEAD),
              (XC - SHAFT, Y_HEAD)], fill=ARROW_BLUE, stroke=BLACK, sw=2)
 
 # --- matrix tile view ----------------------------------------------------------
-fig.grid(TILE_X, TILE_Y, R, TILE_ROWS, CW, TILE_RH, fill=lambda r, c: elem_fill(c),
+fig.grid(TILE_X, TILE_Y, ROW_CELLS, TILE_ROWS, CW, TILE_RH, fill=lambda r, c: elem_fill(c),
          outline=3)
-for r in range(4, TILE_ROWS, 4):            # red separators every 4 rows
+for r in range(MX.mlen // LANES, TILE_ROWS, MX.mlen // LANES):  # red lines between lanes
     y = TILE_Y + r * TILE_RH
     fig.line(358, y, 600, y, stroke=LANE_RED, sw=2)
 for r in range(4):

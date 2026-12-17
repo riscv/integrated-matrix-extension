@@ -218,7 +218,7 @@ build: build-pdf build-html build-epub build-tags build-norm-rules-json build-no
 # the container), as does check-xref-fallbacks.
 IME_FIG_DIR := $(SRC_DIR)/unpriv/images/ime-figures
 IME_SVG_DIR := $(SRC_DIR)/unpriv/images/svg
-IME_FIG_LIB := $(IME_FIG_DIR)/imefig.py
+IME_FIG_LIB := $(IME_FIG_DIR)/imefig.py $(IME_FIG_DIR)/spec_rules.py
 IME_FIG_SCRIPTS := $(wildcard $(IME_FIG_DIR)/ime-*.py)
 IME_SVGS := $(patsubst $(IME_FIG_DIR)/%.py,$(IME_SVG_DIR)/%.svg,$(IME_FIG_SCRIPTS))
 
