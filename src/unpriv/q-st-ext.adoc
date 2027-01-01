@@ -12,7 +12,7 @@ The NaN-boxing scheme described in <<nanboxing>> is now extended recursively to
 allow a single-precision value to be NaN-boxed inside a double-precision value
 which is itself NaN-boxed inside a quad-precision value.
 
-[[norm:Q_canonical_NaN]]
+[[norm:Q_canonical_nan]]
 (((NaN, canonical, quad-precision)))
 For quad-precision floating-point, the canonical NaN corresponds to the pattern
 `0x7fff8000000000000000000000000000`.
@@ -38,7 +38,7 @@ payloads of non-canonical NaNs are preserved.
 ==== Quad-Precision Computational Instructions
 
 The _fmt_ field of instructions in the ext:q[] extension is set to _Q_ (11),
-as defined in <<tab:fpfmt>>.
+as defined in <<norm:fp_fmt_enc>>.
 
 [[norm:Q_computational_instrs]]
 The quad-precision floating-point computational instructions are defined

@@ -131,8 +131,8 @@ has at least one bit set corresponding to that field.#
 [NOTE]
 ====
 As of this writing, no standard CSRs have side effects on field writes.
-Hence, whether a standard CSR access has any side effects can be determined
-solely from the opcode.
+For these CSRs, an implementation need not inspect the mask value in _rs1_
+to check for field-write side effects of insn:csrrs[] or insn:csrrc[].
 
 Defining CSRs with side effects on field writes is not recommended.
 ====
@@ -216,9 +216,9 @@ access modifies the execution behavior of the instruction that performs
 the explicit memory access or unless a CSR access and an explicit memory
 access are ordered by either the syntactic dependencies defined by the
 memory model or the ordering requirements defined in
-<<sec:memory-ordering-pmas>>.# [#norm:csr_fence_ordering]#To enforce ordering in all
+<<sec:memory-ordering-pmas>>.# To enforce ordering in all
 other cases, software should execute a insn:fence[] instruction between the
-relevant accesses. For the purposes of the insn:fence[] instruction, CSR read
+relevant accesses. [#norm:csr_fence_ordering]#For the purposes of the insn:fence[] instruction, CSR read
 accesses are classified as device input (I), and CSR write accesses are
 classified as device output (O).#
 [NOTE]

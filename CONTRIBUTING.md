@@ -24,13 +24,11 @@ Building with the container is the most consistent approach.
 - Pull the base image:
 
 ```bash
-docker pull riscvintl/riscv-docs-base-container-image:latest
+docker pull ghcr.io/riscv/riscv-docs-base-container-image:latest
 ```
 
 ### 3 - Alternative: local toolchain
-Local builds are available, but require the full documentation toolchain (Ruby, Asciidoctor, and related extensions). Follow the dependency list in the RISC-V Documentation Developer Guide:
-
-https://github.com/riscv/docs-dev-guide
+Local builds are available, but require the full documentation toolchain (Ruby, Asciidoctor, and related extensions). The container [Dockerfile](https://github.com/riscv/riscv-docs-base-container-image/blob/main/Dockerfiles/ubuntu2604) is the reference list of the required packages and versions.
 
 ## Build locally
 
@@ -103,7 +101,6 @@ blocks and draw the bars.
 - `src/` is the canonical AsciiDoc content used by `make` builds. `src/riscv-spec.adoc` is the entry point that includes volume files (e.g. `unpriv.adoc` and `priv.adoc`).
 - `modules/` contains the Antora site sources. `modules/unpriv/pages` and `modules/priv/pages` mirror chapter files for the site, and `modules/*/nav.adoc` controls navigation.
 - `docs-resources/` is a submodule with shared themes, converters, schemas, and tooling.
-- `normative_rule_defs/` contains one YAML definition file per chapter for normative rules.
 - `build/` is generated output.
 
 ## Adding a new extension (AsciiDoc)

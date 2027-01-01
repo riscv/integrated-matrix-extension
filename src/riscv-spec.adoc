@@ -4,15 +4,17 @@
 :colophon:
 :preface-title: Preamble
 :appendix-caption: Appendix
-:imagesdir: ../docs-resources/images
-:title-logo-image: image:risc-v_logo.png["RISC-V International Logo",pdfwidth=3.25in,align=center]
+:title-logo-image: image:risc-v_logo.svg["RISC-V International Logo",pdfwidth=3.25in,align=center]
 ifdef::draft-watermark[]
-:page-background-image: image:draft.png[opacity=20%]
+:page-background-image: image:draft.svg[opacity=20%]
 endif::[]
 :back-cover-image: image:riscv-horizontal-color.svg[opacity=25%]
 :experimental:
 :reproducible:
 :imagesoutdir: {docdir}/../build/images-out
+// Default output format for asciidoctor-diagram blocks (wavedrom, etc.) that do
+// not specify one; without it wavedrom would fall back to PNG.
+:diagram-format: svg
 :bibtex-file: src/resources/riscv-spec.bib
 :bibtex-order: alphabetical
 :bibtex-style: apa
@@ -38,7 +40,7 @@ endif::[]
 :data-uri:
 :hide-uri-scheme:
 :footnote:
-:imagesdir: images
+:imagesdir: ../docs-resources/images
 
 include::symbols.adoc[]
 include::contributors.adoc[]
@@ -50,8 +52,10 @@ include::unpriv/unpriv.adoc[]
 include::priv/priv.adoc[]
 :imagesdir: profiles/images
 include::profiles/profiles.adoc[]
+:imagesdir: debug-trace/images
+include::debug-trace/debug-trace.adoc[]
 
-:imagesdir: images
+:imagesdir: ../docs-resources/images
 include::index.adoc[]
 // this is generated from index markers.
 include::bibliography.adoc[]

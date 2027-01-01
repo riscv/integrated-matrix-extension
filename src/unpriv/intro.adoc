@@ -410,7 +410,7 @@ instruction attempts to access memory at an inaccessible address, an
 exception is raised for the instruction.
 
 Except when specified otherwise, implicit reads that do not raise an
-exception and that have no side effects may occur arbitrarily early and
+exception may occur arbitrarily early and
 speculatively, even before the machine could possibly prove that the
 read will be needed. For instance, a valid implementation could attempt
 to read all of main memory at the earliest opportunity, cache as many
@@ -458,6 +458,7 @@ instruction-address alignment constraint the implementation enforces.
 IALIGN is 32 in the base ISA, but some ISA extensions, including
 the compressed ISA extension, relax IALIGN to 16. IALIGN may not
 take on any value other than 16 or 32.
+Instructions are always a multiple of IALIGN bits in length.
 
 (((ILEN)))
 We use the term ILEN (measured in bits) to refer to the maximum
@@ -583,12 +584,12 @@ of the instruction format to avoid breaking up opcode fields.
 === Exceptions, Traps, and Interrupts
 
 (((exceptions))) (((traps))) (((interrupts)))
-We use the term _exception_ to refer to an unusual condition occurring
-at run time associated with an instruction in the current RISC-V hart.
-We use the term _interrupt_ to refer to an external asynchronous event
+[#norm:exception_def]#We use the term _exception_ to refer to an unusual condition occurring
+at run time associated with an instruction in the current RISC-V hart.#
+[#norm:interrupt_def]#We use the term _interrupt_ to refer to an external asynchronous event
 that may cause a RISC-V hart to experience an unexpected transfer of
-control. We use the term _trap_ to refer to the transfer of control to a
-trap handler caused by either an exception or an interrupt.
+control.# [#norm:trap_def]#We use the term _trap_ to refer to the transfer of control to a
+trap handler caused by either an exception or an interrupt.#
 
 The instruction descriptions in following chapters describe conditions
 that can raise an exception during execution. The general behavior of
