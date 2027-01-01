@@ -8,7 +8,7 @@ This chapter describes the scalar cryptography extensions to the RISC-V ISA.
 
 This chapter describes the _scalar_ cryptography
 extension for RISC-V.
-[#norm:zk_scalar_xreg_op]#All instructions described herein use the general-purpose `x`
+[#norm:Zk_scalar_xreg_op]#All instructions described herein use the general-purpose `x`
 registers, and obey the 2-read-1-write register access constraint.#
 These instructions are designed to be lightweight and suitable
 for 32- and 64-bit base architectures; from embedded IoT class
@@ -22,10 +22,10 @@ This is found in <<crypto_scalar_es>>.
 [[crypto_scalar_audience]]
 ===== Intended Audience
 
-Cryptography is a specialised subject, requiring people with many different
+Cryptography is a specialized subject, requiring people with many different
 backgrounds to cooperate in its secure and efficient implementation.
 Where possible, we have written this specification to be understandable by
-all, though we recognise that the motivations and references to
+all, though we recognize that the motivations and references to
 algorithms or other specifications and standards may be unfamiliar to those
 who are not domain experts.
 
@@ -72,7 +72,7 @@ We expect them to identify interesting test cases from the
 specification. An understanding of their real-world usage will help with this.
 We do not expect verification engineers in this sense to be experts
 in entropy source design or certification, since this is a very
-specialised area.
+specialized area.
 We do expect them however to identify all of the _architectural_
 test cases around the entropy source interface.
 
@@ -127,7 +127,7 @@ policies:
   This fits a common pattern in other parts of the RISC-V specification,
   where recommended (but not required) instruction sequences for performing
   particular tasks are given as an example, such that both hardware and
-  software implementers can optimise for only a single use-case.
+  software implementers can optimize for only a single use-case.
 
 * The extension will be designed to support _existing_ standardised
   cryptographic constructs well.
@@ -191,6 +191,7 @@ protocols, while ShangMi ciphers are required for use in China.
 Instructions for accelerating the decryption and key-schedule functions of
 the AES block cipher.
 
+[[norm:Zknd_insns_tbl]]
 [%header,cols="^1,^1,4,8"]
 |===
 |RV32
@@ -209,8 +210,8 @@ the AES block cipher.
 
 [NOTE]
 ====
-[#norm:zknd_shared_instr]#The insn:aes64ks1i[] and insn:aes64ks2[] instructions
-are present in both the extlink:zknd[] and extlink:zkne[] extensions.#
+The insn:aes64ks1i[] and insn:aes64ks2[] instructions
+are present in both the extlink:zknd[] and extlink:zkne[] extensions.
 ====
 
 [[ext:zkne]]
@@ -219,6 +220,7 @@ are present in both the extlink:zknd[] and extlink:zkne[] extensions.#
 Instructions for accelerating the encryption and key-schedule functions of
 the AES block cipher.
 
+[[norm:Zkne_insns_tbl]]
 [%header,cols="^1,^1,4,8"]
 |===
 |RV32
@@ -236,8 +238,8 @@ the AES block cipher.
 
 [NOTE]
 ====
-[#norm:zkne_shared_instr]#The insn:aes64ks1i[] and insn:aes64ks2[] instructions
-are present in both the extlink:zknd[] and extlink:zkne[] extensions.#
+The insn:aes64ks1i[] and insn:aes64ks2[] instructions
+are present in both the extlink:zknd[] and extlink:zkne[] extensions.
 ====
 
 
@@ -247,6 +249,7 @@ are present in both the extlink:zknd[] and extlink:zkne[] extensions.#
 Instructions for accelerating the SHA2 family of cryptographic hash functions,
 as specified in cite:[nist:fips:180:4].
 
+[[norm:Zknh_insns_tbl]]
 [%header,cols="^1,^1,4,8"]
 |===
 |RV32
@@ -278,6 +281,7 @@ Note that unlike AES, this cipher uses the same core operation for
 encryption and decryption, hence there is only one
 extension for it.
 
+[[norm:Zksed_insns_tbl]]
 [%header,cols="^1,^1,4,8"]
 |===
 |RV32
@@ -294,6 +298,7 @@ extension for it.
 
 Instructions for accelerating the SM3 hash function.
 
+[[norm:Zksh_insns_tbl]]
 [%header,cols="^1,^1,4,8"]
 |===
 |RV32
@@ -308,7 +313,7 @@ Instructions for accelerating the SM3 hash function.
 [[ext:zkr]]
 ===== ext:zkr[] Entropy Source Extension
 
-[[norm:zkr_seed_addr]]
+[[norm:Zkr_seed_addr]]
 The entropy source extension defines the csr:seed[] CSR at address `0x015`.
 This CSR provides up to 16 physical csr::[entropy] bits that can be used to
 seed cryptographic random bit generators.
@@ -322,6 +327,7 @@ recommendations to implementers.
 
 This extension is shorthand for the following set of other extensions:
 
+[[norm:Zkn_def]]
 [%header,cols="^1,4"]
 |===
 |Included Extension
@@ -335,7 +341,7 @@ This extension is shorthand for the following set of other extensions:
 | extlink:zknh[]  | SHA2 hash function instructions.
 |===
 
-[[norm:zkn_impl_all]]
+[[norm:Zkn_impl_all]]
 A core which implements ext:zkn[] must implement all of the above extensions.
 
 [[ext:zks]]
@@ -343,6 +349,7 @@ A core which implements ext:zkn[] must implement all of the above extensions.
 
 This extension is shorthand for the following set of other extensions:
 
+[[norm:Zks_def]]
 [%header,cols="^1,4"]
 |===
 |Included Extension
@@ -355,7 +362,7 @@ This extension is shorthand for the following set of other extensions:
 | extlink:zksh[]  | SM3 hash function instructions.
 |===
 
-[[norm:zks_impl_all]]
+[[norm:Zks_impl_all]]
 A core which implements ext:zks[] must implement all of the above extensions.
 
 [[ext:zk]]
@@ -363,6 +370,7 @@ A core which implements ext:zks[] must implement all of the above extensions.
 
 This extension is shorthand for the following set of other extensions:
 
+[[norm:Zk_def]]
 [%header,cols="^1,4"]
 |===
 |Included Extension
@@ -373,7 +381,7 @@ This extension is shorthand for the following set of other extensions:
 | extlink:zkt[] | Data independent execution latency extension.
 |===
 
-[[norm:zk_impl_all]]
+[[norm:Zk_impl_all]]
 A core which implements ext:zk[] must implement all of the above extensions.
 
 // ------------------------------------------------------------
@@ -390,8 +398,8 @@ AES final round decryption instruction for RV32.
 Mnemonic::
 insn:aes32dsi[rd,rs1,rs2,bs]
 
-[[norm:aes32dsi_enc]]
 Encoding::
+[[norm:aes32dsi_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -412,8 +420,8 @@ _rs1_.
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:aes32dsi_op]]
 Operation::
+[[norm:aes32dsi_op]]
 [source,sail]
 --
 function clause execute (AES32DSI (bs,rs2,rs1,rd)) = {
@@ -454,8 +462,8 @@ AES middle round decryption instruction for RV32.
 Mnemonic::
 insn:aes32dsmi[rd,rs1,rs2,bs]
 
-[[norm:aes32dsmi_enc]]
 Encoding::
+[[norm:aes32dsmi_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -476,8 +484,8 @@ MixColumn, before XOR'ing the result with _rs1_.
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:aes32dsmi_op]]
 Operation::
+[[norm:aes32dsmi_op]]
 [source,sail]
 --
 function clause execute (AES32DSMI (bs,rs2,rs1,rd)) = {
@@ -519,8 +527,8 @@ AES final round encryption instruction for RV32.
 Mnemonic::
 insn:aes32esi[rd,rs1,rs2,bs]
 
-[[norm:aes32esi_enc]]
 Encoding::
+[[norm:aes32esi_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -541,8 +549,8 @@ before XOR'ing the result with _rs1_.
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:aes32esi_op]]
 Operation::
+[[norm:aes32esi_op]]
 [source,sail]
 --
 function clause execute (AES32ESI (bs,rs2,rs1,rd)) = {
@@ -583,8 +591,8 @@ AES middle round encryption instruction for RV32.
 Mnemonic::
 insn:aes32esmi[rd,rs1,rs2,bs]
 
-[[norm:aes32esmi_enc]]
 Encoding::
+[[norm:aes32esmi_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -605,8 +613,8 @@ MixColumn, before XOR'ing the result with _rs1_.
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:aes32esmi_op]]
 Operation::
+[[norm:aes32esmi_op]]
 [source,sail]
 --
 function clause execute (AES32ESMI (bs,rs2,rs1,rd)) = {
@@ -648,8 +656,8 @@ AES final round decryption instruction for RV64.
 Mnemonic::
 insn:aes64ds[rd,rs1,rs2]
 
-[[norm:aes64ds_enc]]
 Encoding::
+[[norm:aes64ds_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -683,8 +691,8 @@ The following code snippet shows the final round of the AES block decryption.
 Note the reversed register order of the second instruction.
 ====
 
-[[norm:aes64ds_op]]
 Operation::
+[[norm:aes64ds_op]]
 [source,sail]
 --
 function clause execute (AES64DS(rs2, rs1, rd)) = {
@@ -724,8 +732,8 @@ AES middle round decryption instruction for RV64.
 Mnemonic::
 insn:aes64dsm[rd,rs1,rs2]
 
-[[norm:aes64dsm_enc]]
 Encoding::
+[[norm:aes64dsm_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -759,8 +767,8 @@ The following code snippet shows one middle round of the AES block decryption.
 Note the reversed register order of the second instruction.
 ====
 
-[[norm:aes64dsm_op]]
 Operation::
+[[norm:aes64dsm_op]]
 [source,sail]
 --
 function clause execute (AES64DSM(rs2, rs1, rd)) = {
@@ -801,8 +809,8 @@ AES final round encryption instruction for RV64.
 Mnemonic::
 insn:aes64es[rd,rs1,rs2]
 
-[[norm:aes64es_enc]]
 Encoding::
+[[norm:aes64es_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -836,8 +844,8 @@ The following code snippet shows the final round of the AES block encryption.
 Note the reversed register order of the second instruction.
 ====
 
-[[norm:aes64es_op]]
 Operation::
+[[norm:aes64es_op]]
 [source,sail]
 --
 function clause execute (AES64ES(rs2, rs1, rd)) = {
@@ -877,8 +885,8 @@ AES middle round encryption instruction for RV64.
 Mnemonic::
 insn:aes64esm[rd,rs1,rs2]
 
-[[norm:aes64esm_enc]]
 Encoding::
+[[norm:aes64esm_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -912,8 +920,8 @@ The following code snippet shows one middle round of the AES block encryption.
 Note the reversed register order of the second instruction.
 ====
 
-[[norm:aes64esm_op]]
 Operation::
+[[norm:aes64esm_op]]
 [source,sail]
 --
 function clause execute (AES64ESM(rs2, rs1, rd)) = {
@@ -955,8 +963,8 @@ Block Cipher, and is used to aid creation of the decryption KeySchedule.
 Mnemonic::
 insn:aes64im[rd,rs1]
 
-[[norm:aes64im_enc]]
 Encoding::
+[[norm:aes64im_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -980,8 +988,8 @@ cite:[nist:fips:197] (Page 23, Section 5.3.5).
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:aes64im_op]]
 Operation::
+[[norm:aes64im_op]]
 [source,sail]
 --
 function clause execute (AES64IM(rs1, rd)) = {
@@ -1022,8 +1030,8 @@ AES Block cipher involving the SBox operation.
 Mnemonic::
 insn:aes64ks1i[rd,rs1,rnum]
 
-[[norm:aes64ks1i_enc]]
 Encoding::
+[[norm:aes64ks1i_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -1046,8 +1054,8 @@ latency does not depend on the data being operated on.
 Note that _rnum_ must be in the range `0x0`{endash}``0xA``.
 The values `0xB`{endash}``0xF`` are reserved.
 
-[[norm:aes64ks1i_op]]
 Operation::
+[[norm:aes64ks1i_op]]
 [source,sail]
 --
 function clause execute (AES64KS1I(rnum, rs1, rd)) = {
@@ -1098,8 +1106,8 @@ AES Block cipher.
 Mnemonic::
 insn:aes64ks2[rd,rs1,rs2]
 
-[[norm:aes64ks2_enc]]
 Encoding::
+[[norm:aes64ks2_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -1119,8 +1127,8 @@ part of the AES block cipher Key Schedule.
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:aes64ks2_op]]
 Operation::
+[[norm:aes64ks2_op]]
 [source,sail]
 --
 function clause execute (AES64KS2(rs2, rs1, rd)) = {
@@ -1342,7 +1350,7 @@ let rs1_val = X(rs1);
 let rs2_val = X(rs2);
 let output : xlenbits = 0;
 
-foreach (i from 1 to xlen by 1) {
+foreach (i from 1 to (xlen - 1) by 1) {
    output = if   ((rs2_val >> i) & 1)
             then output ^ (rs1_val >> (xlen - i));
             else output;
@@ -1903,8 +1911,7 @@ Encoding::
 
 Description::
 This instruction performs a rotate right on the least-significant word
-of _rs1_ by the amount in the least-significant log2(XLEN) bits of
-_shamt_.
+of _rs1_ by the amount in the 5-bit _shamt_ field.
 The resulting word value is sign-extended by copying bit 31 to all of
 the more-significant bits.
 
@@ -1912,7 +1919,7 @@ the more-significant bits.
 Operation::
 [source,sail]
 --
-let rs1_data = EXTZ(X(rs1)[31..0];
+let rs1_data = EXTZ(X(rs1)[31..0]);
 let result = (rs1_data >> shamt) | (rs1_data << (32 - shamt));
 X(rd) = EXTS(result[31..0]);
 --
@@ -1967,7 +1974,7 @@ Operation::
 let rs1 = EXTZ(X(rs1)[31..0])
 let shamt = X(rs2)[4..0];
 let result = (rs1 >> shamt) | (rs1 << (32 - shamt));
-X(rd) = EXTS(result);
+X(rd) = EXTS(result[31..0]);
 --
 
 Included in::
@@ -1998,8 +2005,8 @@ the SHA2-256 hash function cite:[nist:fips:180:4].
 Mnemonic::
 insn:sha256sig0[rd,rs1]
 
-[[norm:sha256sig0_enc]]
 Encoding::
+[[norm:sha256sig0_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -2024,8 +2031,8 @@ cite:[nist:fips:180:4].
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:sha256sig0_op]]
 Operation::
+[[norm:sha256sig0_op]]
 [source,sail]
 --
 function clause execute (SHA256SIG0(rs1,rd)) = {
@@ -2066,8 +2073,8 @@ the SHA2-256 hash function cite:[nist:fips:180:4].
 Mnemonic::
 insn:sha256sig1[rd,rs1]
 
-[[norm:sha256sig1_enc]]
 Encoding::
+[[norm:sha256sig1_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -2092,8 +2099,8 @@ cite:[nist:fips:180:4].
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:sha256sig1_op]]
 Operation::
+[[norm:sha256sig1_op]]
 [source,sail]
 --
 function clause execute (SHA256SIG1(rs1,rd)) = {
@@ -2134,8 +2141,8 @@ the SHA2-256 hash function cite:[nist:fips:180:4].
 Mnemonic::
 sha256sum0 rd, rs1
 
-[[norm:sha256sum0_enc]]
 Encoding::
+[[norm:sha256sum0_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -2160,8 +2167,8 @@ cite:[nist:fips:180:4].
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:sha256sum0_op]]
 Operation::
+[[norm:sha256sum0_op]]
 [source,sail]
 --
 function clause execute (SHA256SUM0(rs1,rd)) = {
@@ -2202,8 +2209,8 @@ the SHA2-256 hash function cite:[nist:fips:180:4].
 Mnemonic::
 insn:sha256sum1[rd,rs1]
 
-[[norm:sha256sum1_enc]]
 Encoding::
+[[norm:sha256sum1_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -2228,8 +2235,8 @@ cite:[nist:fips:180:4].
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:sha256sum1_op]]
 Operation::
+[[norm:sha256sum1_op]]
 [source,sail]
 --
 function clause execute (SHA256SUM1(rs1,rd)) = {
@@ -2270,8 +2277,8 @@ used in the SHA2-512 hash function cite:[nist:fips:180:4].
 Mnemonic::
 sha512sig0h[rd,rs1,rs2]
 
-[[norm:sha512sig0h_enc]]
 Encoding::
+[[norm:sha512sig0h_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -2305,8 +2312,8 @@ using the following instruction sequence:
 
 ====
 
-[[norm:sha512sig0h_op]]
 Operation::
+[[norm:sha512sig0h_op]]
 [source,sail]
 --
 function clause execute (SHA512SIG0H(rs2, rs1, rd)) = {
@@ -2346,8 +2353,8 @@ used in the SHA2-512 hash function cite:[nist:fips:180:4].
 Mnemonic::
 insn:sha512sig0l[rd,rs1,rs2]
 
-[[norm:sha512sig0l_enc]]
 Encoding::
+[[norm:sha512sig0l_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -2381,8 +2388,8 @@ using the following instruction sequence:
 
 ====
 
-[[norm:sha512sig0l_op]]
 Operation::
+[[norm:sha512sig0l_op]]
 [source,sail]
 --
 function clause execute (SHA512SIG0L(rs2, rs1, rd)) = {
@@ -2422,8 +2429,8 @@ used in the SHA2-512 hash function cite:[nist:fips:180:4].
 Mnemonic::
 insn:sha512sig1h[rd,rs1,rs2]
 
-[[norm:sha512sig1h_enc]]
 Encoding::
+[[norm:sha512sig1h_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -2457,8 +2464,8 @@ using the following instruction sequence:
 
 ====
 
-[[norm:sha512sig1h_op]]
 Operation::
+[[norm:sha512sig1h_op]]
 [source,sail]
 --
 function clause execute (SHA512SIG1H(rs2, rs1, rd)) = {
@@ -2498,8 +2505,8 @@ used in the SHA2-512 hash function cite:[nist:fips:180:4].
 Mnemonic::
 insn:sha512sig1l[rd,rs1,rs2]
 
-[[norm:sha512sig1l_enc]]
 Encoding::
+[[norm:sha512sig1l_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -2533,8 +2540,8 @@ using the following instruction sequence:
 
 ====
 
-[[norm:sha512sig1l_op]]
 Operation::
+[[norm:sha512sig1l_op]]
 [source,sail]
 --
 function clause execute (SHA512SIG1L(rs2, rs1, rd)) = {
@@ -2574,8 +2581,8 @@ used in the SHA2-512 hash function cite:[nist:fips:180:4].
 Mnemonic::
 insn:sha512sum0r[rd,rs1,rs2]
 
-[[norm:sha512sum0r_enc]]
 Encoding::
+[[norm:sha512sum0r_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -2609,8 +2616,8 @@ using the following instruction sequence:
 Note the reversed source register ordering.
 ====
 
-[[norm:sha512sum0r_op]]
 Operation::
+[[norm:sha512sum0r_op]]
 [source,sail]
 --
 function clause execute (SHA512SUM0R(rs2, rs1, rd)) = {
@@ -2650,8 +2657,8 @@ used in the SHA2-512 hash function cite:[nist:fips:180:4].
 Mnemonic::
 insn:sha512sum1r[rd,rs1,rs2]
 
-[[norm:sha512sum1r_enc]]
 Encoding::
+[[norm:sha512sum1r_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -2685,8 +2692,8 @@ using the following instruction sequence:
 Note the reversed source register ordering.
 ====
 
-[[norm:sha512sum1r_op]]
 Operation::
+[[norm:sha512sum1r_op]]
 [source,sail]
 --
 function clause execute (SHA512SUM1R(rs2, rs1, rd)) = {
@@ -2726,8 +2733,8 @@ the SHA2-512 hash function cite:[nist:fips:180:4].
 Mnemonic::
 insn:sha512sig0[rd,rs1]
 
-[[norm:sha512sig0_enc]]
 Encoding::
+[[norm:sha512sig0_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -2748,8 +2755,8 @@ cite:[nist:fips:180:4].
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:sha512sig0_op]]
 Operation::
+[[norm:sha512sig0_op]]
 [source,sail]
 --
 function clause execute (SHA512SIG0(rs1, rd)) = {
@@ -2788,8 +2795,8 @@ the SHA2-512 hash function cite:[nist:fips:180:4].
 Mnemonic::
 insn:sha512sig1[rd,rs1]
 
-[[norm:sha512sig1_enc]]
 Encoding::
+[[norm:sha512sig1_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -2810,8 +2817,8 @@ cite:[nist:fips:180:4].
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:sha512sig1_op]]
 Operation::
+[[norm:sha512sig1_op]]
 [source,sail]
 --
 function clause execute (SHA512SIG1(rs1, rd)) = {
@@ -2850,8 +2857,8 @@ the SHA2-512 hash function cite:[nist:fips:180:4].
 Mnemonic::
 insn:sha512sum0[rd,rs1]
 
-[[norm:sha512sum0_enc]]
 Encoding::
+[[norm:sha512sum0_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -2872,8 +2879,8 @@ cite:[nist:fips:180:4].
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:sha512sum0_op]]
 Operation::
+[[norm:sha512sum0_op]]
 [source,sail]
 --
 function clause execute (SHA512SUM0(rs1, rd)) = {
@@ -2912,8 +2919,8 @@ the SHA2-512 hash function cite:[nist:fips:180:4].
 Mnemonic::
 insn:sha512sum1[rd,rs1]
 
-[[norm:sha512sum1_enc]]
 Encoding::
+[[norm:sha512sum1_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -2934,8 +2941,8 @@ cite:[nist:fips:180:4].
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:sha512sum1_op]]
 Operation::
+[[norm:sha512sum1_op]]
 [source,sail]
 --
 function clause execute (SHA512SUM1(rs1, rd)) = {
@@ -2974,8 +2981,8 @@ the SM3 hash function cite:[gbt:sm3,iso:sm3].
 Mnemonic::
 insn:sm3p0[rd,rs1]
 
-[[norm:sm3p0_enc]]
 Encoding::
+[[norm:sm3p0_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -3001,8 +3008,8 @@ latency does not depend on the data being operated on.
 This instruction is based on work done in cite:[MJS:LWSHA:20].
 ====
 
-[[norm:sm3p0_op]]
 Operation::
+[[norm:sm3p0_op]]
 [source,sail]
 --
 function clause execute (SM3P0(rs1, rd)) = {
@@ -3040,8 +3047,8 @@ the SM3 hash function cite:[gbt:sm3,iso:sm3].
 Mnemonic::
 insn:sm3p1[rd,rs1]
 
-[[norm:sm3p1_enc]]
 Encoding::
+[[norm:sm3p1_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -3067,8 +3074,8 @@ latency does not depend on the data being operated on.
 This instruction is based on work done in cite:[MJS:LWSHA:20].
 ====
 
-[[norm:sm3p1_op]]
 Operation::
+[[norm:sm3p1_op]]
 [source,sail]
 --
 function clause execute (SM3P1(rs1, rd)) = {
@@ -3106,8 +3113,8 @@ cite:[gbt:sm4, iso:sm4].
 Mnemonic::
 insn:sm4ed[rd,rs1,rs2,bs]
 
-[[norm:sm4ed_enc]]
 Encoding::
+[[norm:sm4ed_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -3132,8 +3139,8 @@ On RV64, the 32-bit result is sign-extended to XLEN bits.
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:sm4ed_op]]
 Operation::
+[[norm:sm4ed_op]]
 [source,sail]
 --
 function clause execute (SM4ED (bs,rs2,rs1,rd)) = {
@@ -3177,8 +3184,8 @@ cite:[gbt:sm4, iso:sm4].
 Mnemonic::
 insn:sm4ks[rd,rs1,rs2,bs]
 
-[[norm:sm4ks_enc]]
 Encoding::
+[[norm:sm4ks_enc]]
 [wavedrom, , svg]
 ....
 {reg:[
@@ -3203,8 +3210,8 @@ On RV64, the 32-bit result is sign-extended to XLEN bits.
 This instruction must _always_ be implemented such that its execution
 latency does not depend on the data being operated on.
 
-[[norm:sm4ks_op]]
 Operation::
+[[norm:sm4ks_op]]
 [source,sail]
 --
 function clause execute (SM4KS (bs,rs2,rs1,rd)) = {
@@ -3374,8 +3381,9 @@ Description::
 The insn:xperm8[] instruction operates on bytes.
 The _rs1_ register contains a vector of XLEN/8 8-bit elements.
 The _rs2_ register contains a vector of XLEN/8 8-bit indexes.
-The result is each element in _rs2_ replaced by the indexed element in _rs1_,
-or zero if the index into _rs2_ is out of bounds.
+Each element of the result is formed by using the corresponding index element
+from _rs2_ to select an element from _rs1_, or zero if the index element is out
+of bounds.
 
 Operation::
 [source,sail]
@@ -3436,8 +3444,9 @@ Description::
 The insn:xperm4[] instruction operates on nibbles.
 The _rs1_ register contains a vector of XLEN/4 4-bit elements.
 The _rs2_ register contains a vector of XLEN/4 4-bit indexes.
-The result is each element in _rs2_ replaced by the indexed element in _rs1_,
-or zero if the index into _rs2_ is out of bounds.
+Each element of the result is formed by using the corresponding index element
+from _rs2_ to select an element from _rs1_, or zero if the index element is out
+of bounds.
 
 Operation::
 [source,sail]
@@ -4002,14 +4011,16 @@ See extlink:zbkx[] for a complete description of these instructions.
 The insn:xperm4[] instruction operates on nibbles.
 `GPR[rs1]` contains a vector of `XLEN/4` 4-bit elements.
 `GPR[rs2]` contains a vector of `XLEN/4` 4-bit indexes.
-The result is each element in `GPR[rs2]` replaced by the indexed element
-in `GPR[rs1]`, or zero if the index into `GPR[rs2]` is out of bounds.
+Each element of the result is formed by using the corresponding index element
+from `GPR[rs2]` to select an element from `GPR[rs1]`, or zero if the index
+element is out of bounds.
 
 The insn:xperm8[] instruction operates on bytes.
 `GPR[rs1]` contains a vector of `XLEN/8` 8-bit elements.
 `GPR[rs2]` contains a vector of `XLEN/8` 8-bit indexes.
-The result is each element in `GPR[rs2]` replaced by the indexed element
-in `GPR[rs1]`, or zero if the index into `GPR[rs2]` is out of bounds.
+Each element of the result is formed by using the corresponding index element
+from `GPR[rs2]` to select an element from `GPR[rs1]`, or zero if the index
+element is out of bounds.
 
 .Notes to software developers
 [NOTE,caption="SH"]
@@ -4037,7 +4048,7 @@ Kuznyechik (Russia).
 
 All of these SBoxes can be implemented efficiently, in constant
 time, using the insn:xperm8[] instruction
-footnote:l[link:http://svn.clairexen.net/handicraft/2020/lut4perm/demo02.cc[]].
+footnote:l[link:https://github.com/riscv/riscv-crypto/blob/9cb90879050f68de8ba0b2f8bc34bec599ac8025/benchmarks/permutation/permutation.c[]].
 Note that this technique is also suitable for masking based
 side-channel countermeasures.
 ====
@@ -5188,10 +5199,10 @@ function aes_shift_rows_fwd(x) = {
   let ic2 : bits(32) = aes_get_column(x, 2);
   let ic1 : bits(32) = aes_get_column(x, 1);
   let ic0 : bits(32) = aes_get_column(x, 0);
-  let oc0 : bits(32) = ic0[31..24] @ ic1[23..16] @ ic2[15.. 8] @ ic3[ 7.. 0];
-  let oc1 : bits(32) = ic1[31..24] @ ic2[23..16] @ ic3[15.. 8] @ ic0[ 7.. 0];
-  let oc2 : bits(32) = ic2[31..24] @ ic3[23..16] @ ic0[15.. 8] @ ic1[ 7.. 0];
-  let oc3 : bits(32) = ic3[31..24] @ ic0[23..16] @ ic1[15.. 8] @ ic2[ 7.. 0];
+  let oc0 : bits(32) = ic3[31..24] @ ic2[23..16] @ ic1[15.. 8] @ ic0[ 7.. 0];
+  let oc1 : bits(32) = ic0[31..24] @ ic3[23..16] @ ic2[15.. 8] @ ic1[ 7.. 0];
+  let oc2 : bits(32) = ic1[31..24] @ ic0[23..16] @ ic3[15.. 8] @ ic2[ 7.. 0];
+  let oc3 : bits(32) = ic2[31..24] @ ic1[23..16] @ ic0[15.. 8] @ ic3[ 7.. 0];
   (oc3 @ oc2 @ oc1 @ oc0) /* Return value */
 }
 
@@ -5205,10 +5216,10 @@ function aes_shift_rows_inv(x) = {
   let ic2 : bits(32) = aes_get_column(x, 2);
   let ic1 : bits(32) = aes_get_column(x, 1);
   let ic0 : bits(32) = aes_get_column(x, 0);
-  let oc0 : bits(32) = ic0[31..24] @ ic3[23..16] @ ic2[15.. 8] @ ic1[ 7.. 0];
-  let oc1 : bits(32) = ic1[31..24] @ ic0[23..16] @ ic3[15.. 8] @ ic2[ 7.. 0];
-  let oc2 : bits(32) = ic2[31..24] @ ic1[23..16] @ ic0[15.. 8] @ ic3[ 7.. 0];
-  let oc3 : bits(32) = ic3[31..24] @ ic2[23..16] @ ic1[15.. 8] @ ic0[ 7.. 0];
+  let oc0 : bits(32) = ic1[31..24] @ ic2[23..16] @ ic3[15.. 8] @ ic0[ 7.. 0];
+  let oc1 : bits(32) = ic2[31..24] @ ic3[23..16] @ ic0[15.. 8] @ ic1[ 7.. 0];
+  let oc2 : bits(32) = ic3[31..24] @ ic0[23..16] @ ic1[15.. 8] @ ic2[ 7.. 0];
+  let oc3 : bits(32) = ic0[31..24] @ ic1[23..16] @ ic2[15.. 8] @ ic3[ 7.. 0];
   (oc3 @ oc2 @ oc1 @ oc0) /* Return value */
 }
 

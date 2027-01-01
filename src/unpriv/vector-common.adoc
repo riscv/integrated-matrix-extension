@@ -55,6 +55,7 @@ The vector extension adds 32 vector registers, and seven unprivileged
 CSRs (csr:vstart[], csr:vxsat[], csr:vxrm[], csr:vcsr[], csr:vtype[], csr:vl[], csr:vlenb[]) to a
 base scalar RISC-V ISA.
 
+[[norm:vector_csrs_tbl]]
 .New vector CSRs
 [cols="2,2,2,10"]
 [%autowidth,float="center",align="center",options="header"]
@@ -103,7 +104,7 @@ at any time, even when there is no change in vector state.
 NOTE: Accurate setting of csr:mstatus[vs] is an optimization.  Software
 will typically use csr::[vs] to reduce context-swap overhead.
 
-[[norm:mstatus_sd_op2]]
+[[norm:mstatus_sd_vs_dirty_op]]
 If csr:mstatus[vs] is Dirty, csr:mstatus[sd] is 1;
 otherwise, csr:mstatus[sd] is set in accordance with existing specifications.
 
@@ -168,6 +169,7 @@ include::images/wavedrom/vtype-format.edn[]
 NOTE: This diagram shows the layout for RV32 systems, whereas in
 general csr::[vill] should be at bit XLEN-1.
 
+[[norm:vtype_fields_enc]]
 .csr:vtype[] register layout
 [cols=">2,4,10"]
 [%autowidth,float="center",align="center",options="header"]
@@ -206,6 +208,7 @@ The value in csr::[vsew] sets the dynamic _selected element width_
 (SEW).  By default, a vector register is viewed as being divided into
 VLEN/SEW elements.
 
+[[norm:vtype_vsew_enc]]
 .csr::[vsew] encoding
 [cols="1,1,1,1"]
 [%autowidth,float="center",align="center",options="header"]
@@ -219,9 +222,9 @@ VLEN/SEW elements.
 | 1 | X | X |   Reserved
 |===
 
-NOTE: [#norm:vtype_vsew_rsv]#While it is anticipated the larger csr::[vsew] encodings
+NOTE: While it is anticipated the larger csr::[vsew] encodings
 (`100`-`111`) will be used to encode larger SEW, the encodings are
-formally _reserved_ at this point.#
+formally _reserved_ at this point.
 
 .Example VLEN = 128 bits
 [cols=">,>"]
@@ -337,6 +340,7 @@ The derived value VLMAX = LMUL*VLEN/SEW represents the maximum number
 of elements that can be operated on with a single vector instruction
 given the current SEW and LMUL settings as shown in the table below.
 
+[[norm:vtype_vlmul_enc]]
 [cols="1,1,1,2,2,5,5"]
 [%autowidth,float="center",align="center",options="header"]
 |===
@@ -372,16 +376,17 @@ regardless of LMUL.
 [[sec-agnostic]]
 ====== Vector Tail Agnostic and Vector Mask Agnostic csr::[vta] and csr::[vma]
 
-[[norm:vtype_vta-vma_op]]
+[[norm:vtype_vta_vma_op]]
 These two bits modify the behavior of destination tail elements and
 destination inactive masked-off elements respectively during the
 execution of vector instructions.  The tail and inactive sets contain
 element positions that are not receiving new results during a vector
 operation, as defined in <<sec-inactive-defs>>.
 
-[[norm:vtype_vta-vma_val]]
+[[norm:vtype_vta_vma_val]]
 All systems must support all four options:
 
+[[norm:vtype_vta_vma_enc]]
 [cols="1,1,3,3"]
 [%autowidth,float="center",align="center",options="header"]
 |===
@@ -609,7 +614,7 @@ to allow independent access, but is also reflected as a field in
 csr:vcsr[].
 
 NOTE: A new rounding mode can be set while saving the original
-rounding mode using a single insn:csrwi[] instruction.
+rounding mode using a single insn:csrrwi[] instruction.
 
 [[norm:vxrm_op]]
 The fixed-point rounding algorithm is specified as follows.
@@ -618,6 +623,7 @@ rounded off.
 Then the rounded result is `(v >> d) + r`, where `r` depends on the rounding
 mode as specified in the following table.
 
+[[norm:vxrm_enc]]
 .csr:vxrm[] encoding
 //[cols="1,1,4,10,5"]
 [%autowidth,float="center",align="center",cols="<,<,<,<,<",options="header"]
@@ -650,10 +656,11 @@ The csr:vxsat[] bit is mirrored in csr:vcsr[].
 
 ===== Vector Control and Status (csr:vcsr[]) Register
 
-[[norm:vcsr_vxrm-vxsat_acc]]
+[[norm:vcsr_vxrm_vxsat_acc]]
 The csr:vxrm[] and csr:vxsat[] separate CSRs can also be accessed via fields
 in the _XLEN_-bit-wide vector control and status CSR, csr:vcsr[].
 
+[[norm:vcsr_fields_enc]]
 .vcsr layout
 [cols=">2,4,10"]
 [%autowidth,float="center",align="center",options="header"]
@@ -667,9 +674,9 @@ in the _XLEN_-bit-wide vector control and status CSR, csr:vcsr[].
 
 ===== State of Vector Extension at Reset
 
-The vector extension must have a consistent state at reset.  In
+[#norm:vector_reset_state]#The vector extension must have a consistent state at reset.  In
 particular, csr:vtype[] and csr:vl[] must have values that can be read and
-then restored with a single csr:vsetvl[] instruction.
+then restored with a single csr:vsetvl[] instruction.#
 
 NOTE: It is recommended that at reset, csr:vtype[vill] is set, the
 remaining bits in csr:vtype[] are zero, and csr:vl[] is set to zero.
@@ -697,10 +704,10 @@ was expressly designed to support implementations that internally
 rearrange vector data for different SEW to reduce datapath wiring
 costs, while externally preserving the simple software model.
 
-NOTE: For example, microarchitectures can track the EEW with which a
-vector register was written, and then insert additional scrambling
-operations to rearrange data if the register is accessed with a
-different EEW.
+NOTE: For example, microarchitectures can track the element width with
+which a vector register was written, and then insert additional
+scrambling operations to rearrange data if the register is accessed
+with a different element width.
 
 ===== Mapping for LMUL = 1
 
@@ -1100,6 +1107,7 @@ always treated as tail-agnostic, regardless of the setting of `vta`.
 Where available, masking is encoded in a single-bit _vm_ field in the
  instruction (`inst[25]`).
 
+[[norm:vmask_vm_val_enc]]
 [cols="1,15"]
 |===
 | vm | Description
@@ -1210,6 +1218,10 @@ their arguments, and write the new value of csr:vl[] into _rd_.#
 ----
 
 include::images/wavedrom/vcfg-format.edn[]
+
+[[norm:vset_vstart]]
+The configuration-setting instructions do not depend on csr:vstart[];
+they reset csr:vstart[] to zero.
 
 ===== csr:vtype[] encoding
 
@@ -1326,7 +1338,7 @@ registers, in which case there is no strip-mining overhead.
 [[constraints-on-setting-vl]]
 ===== Constraints on Setting csr:vl[]
 
-[[norm:vl_val_lead-in]]
+[[norm:vl_val_lead_in]]
 The insn:vset*[] instructions first set VLMAX according to their csr:vtype[]
 argument, then set csr:vl[] obeying the following constraints:
 
@@ -1373,6 +1385,7 @@ throughput on mixed-width operations in a single loop.
 #  a0 holds the total number of elements to process
 #  a1 holds the address of the source array
 #  a2 holds the address of the destination array
+#  a4 holds the scalar multiplier
 
 loop:
     vsetvli a3, a0, e16, m4, ta, ma  # vtype = 16-bit integer vectors;
@@ -1380,7 +1393,7 @@ loop:
     vle16.v v4, (a1)        # Get 16b vector
     slli t1, a3, 1          # Multiply # elements this iteration by 2 bytes/source element
     add a1, a1, t1          # Bump pointer
-    vwmul.vx v8, v4, x10    # Widening multiply into 32b in <v8--v15>
+    vwmul.vx v8, v4, a4     # Widening multiply into 32b in <v8--v15>
 
     vsetvli x0, x0, e32, m8, ta, ma  # Operate on 32b values
     vsrl.vi v8, v8, 3
@@ -1488,6 +1501,7 @@ EEW (e.g., only up to XLEN) smaller than ELEN.
 The vector addressing modes are encoded using the 2-bit `mop[1:0]`
 field.
 
+[[norm:vector_ls_mop_load_enc]]
 .encoding for loads
 [cols="1,1,7,6"]
 |===
@@ -1499,6 +1513,7 @@ field.
 | 1 | 1 | indexed-ordered   | VLOXEI<EEW>
 |===
 
+[[norm:vector_ls_mop_store_enc]]
 .encoding for stores
 [cols="1,1,7,6"]
 |===
@@ -1533,6 +1548,7 @@ Additional unit-stride vector addressing modes are encoded using the
 5-bit `lumop` and `sumop` fields in the unit-stride load and store
 instruction encodings respectively.
 
+[[norm:vector_ls_lumop_enc]]
 .lumop
 [cols="1,1,1,1,1,11"]
 |===
@@ -1545,6 +1561,7 @@ instruction encodings respectively.
 | x | x | x | x | x | other encodings reserved
 |===
 
+[[norm:vector_ls_sumop_enc]]
 .sumop
 [cols="1,1,1,1,1,11"]
 |===
@@ -1589,6 +1606,7 @@ claimed by the standard scalar floating-point loads and stores.
 
 [#norm:vector_ls_ins_req]#Implementations must provide vector loads and stores with EEWs corresponding to all supported SEW settings.#  [#norm:vector_ls_ins_rsv]#Vector load/store encodings for unsupported EEW widths are reserved.#
 
+[[norm:vector_ls_width_enc]]
 .Width encoding for vector loads and stores.
 [cols="5,1,1,1,1,>3,>3,>3,3"]
 |===
@@ -1947,7 +1965,7 @@ There are also fault-only-first versions of the unit-stride instructions.
 vlseg<nf>e<eew>ff.v vd, (rs1),  vm    # Unit-stride fault-only-first segment loads
 ----
 
-[[norm:vector_ls__seg_ff_unit-stride_op]]
+[[norm:vector_ls_seg_ff_unit_stride_op]]
 For fault-only-first segment loads, if an exception is detected partway
 through accessing the zeroth segment, the trap is taken.
 If an exception is detected partway through accessing a subsequent segment,
@@ -2267,6 +2285,7 @@ include::images/wavedrom/valu-format.edn[]
 
 The `funct3` field encodes the operand type and source locations.
 
+[[norm:vector_funct3_enc]]
 .funct3
 [cols="1,1,1,3,5,5"]
 |===
@@ -2315,7 +2334,7 @@ register specified by `rs1`.#  [#norm:vop-vx_rs1_trunc_lsb_sewbits]#If XLEN>SEW,
 bits.#
 
 . [#norm:vfop_freg]#For floating-point operations, the scalar can be taken from a scalar
-`f` register.#  [#norm:vfop_freg_NaNbox_lsb_sewbits]#If FLEN > SEW, the value in the `f` registers is
+`f` register.#  [#norm:vfop_freg_nanbox_lsb_sewbits]#If FLEN > SEW, the value in the `f` registers is
 checked for a valid NaN-boxed value, in which case the
 least-significant SEW bits of the `f` register are used, else the
 canonical NaN value is used.#  [#norm:V_fp_eew_rsv]#Vector instructions where any
@@ -2325,11 +2344,11 @@ type width (which includes when FLEN < SEW) are reserved.#
 NOTE: Some instructions _zero_-extend the 5-bit immediate, and denote this
 by naming the immediate `uimm` in the assembly syntax.
 
-NOTE: [#norm:V_Zinx_fp_scalar]#When adding a vector extension to the ext:zfinx[], ext:zdinx[], and
+NOTE: When adding a vector extension to the ext:zfinx[], ext:zdinx[], and
 ext:zhinx[] extensions, floating-point scalar arguments are taken from the `x` registers.
 NaN-boxing is not supported in these extensions, and so operands narrower
 than XLEN bits are not checked for a NaN box; bits XLEN-1:EEW are ignored.
-For RV32_Zdinx, EEW=64 scalar arguments are supplied by an `x`-register pair.#
+For RV32_Zdinx, EEW=64 scalar arguments are supplied by an `x`-register pair.
 
 [#norm:V_masked]#Vector arithmetic instructions are masked under control of the `vm`
 field.#
@@ -2839,23 +2858,25 @@ instructions.
 To reduce encoding space, the insn:vmsge.vx[] and insn:vmsgeu.vx[] forms are not directly
 provided, and so the `va {ge} x` case requires special treatment.
 
-NOTE: insn:vmsge.vx[] and insn:vmsgeu.vx[] could potentially be encoded in a
+[NOTE]
+====
+insn:vmsge.vx[] and insn:vmsgeu.vx[] could potentially be encoded in a
 non-orthogonal way under the unused OPIVI variants of insn:vmslt[] and insn:vmsltu[].  These
 would be the only instructions in OPIVI that use a scalar `x` register
 however.  Alternatively, a further two funct6 encodings could be used,
 but these would have a different operand format (writes to mask
-register) than others in the same group of 8 funct6 encodings.  The
-current PoR is to omit these instructions and to synthesize where
-needed as described below.
+register) than others in the same group of 8 funct6 encodings.
 
 The insn:vmsge.vx[] and insn:vmsgeu.vx[] operations can be synthesized by reducing the
 value of `x` by 1 and using the insn:vmsgt.vx[] and insn:vmsgtu.vx[] instructions, when it is
-known that this will not underflow the representation in `x`.
+known that the SEW-bit operand of the comparison is thereby reduced by exactly 1, without underflow.
+That operand is the least-significant SEW bits of `x`, or `x` sign-extended if XLEN < SEW, even
+for insn:vmsgtu.vx[].
 
 ----
 Sequences to synthesize vmsge{u}.vx instruction
 
-va >= x,  x > minimum
+va >= x,  condition above holds
 
    addi t0, x, -1; vmsgt{u}.vx vd, va, t0, vm
 ----
@@ -2886,8 +2907,9 @@ masked va >= x, any vd
   expansion: vmslt{u}.vx vt, va, x;  vmandn.mm vt, v0, vt;  vmandn.mm vd, vd, v0;  vmor.mm vd, vt, vd
 
   The vt argument to the pseudoinstruction must name a temporary vector register that is
-  not same as vd and which will be clobbered by the pseudoinstruction
+  not the same as vd or v0 and which will be clobbered by the pseudoinstruction
 ----
+====
 
 [#norm:vmseq_vmsne_vmsltu_vmslt_vmsleu_vmsle_vmsgtu_vmsgt_maskundisturbed]#Compares effectively AND in the mask under a mask-undisturbed policy if the destination register is `v0`,# e.g.,
 
@@ -2996,7 +3018,7 @@ operation.
 
 ===== Vector Widening Integer Multiply Instructions
 
-[#norm:vwmul_wmulu_vwmulsu_op]#The widening integer multiply instructions return the full 2*SEW-bit
+[#norm:vwmul_vwmulu_vwmulsu_op]#The widening integer multiply instructions return the full 2*SEW-bit
 product from an SEW-bit*SEW-bit multiply.#
 
 ----
@@ -3310,7 +3332,7 @@ csr:vxsat[] register.#
 ==== Vector Floating-Point Instructions
 
 The standard vector floating-point instructions treat elements as
-IEEE 754-2008-compatible values.  [#norm:V_fp_EEW_IEEE_nsupported_rsv]#If the EEW of a vector
+IEEE 754-2008-compatible values.  [#norm:V_fp_eew_ieee_nsupported_rsv]#If the EEW of a vector
 floating-point operand does not correspond to a supported IEEE
 floating-point type, the instruction encoding is reserved.#
 
@@ -3321,7 +3343,7 @@ values. When 16-bit and 128-bit element widths are added, they will be
 also be treated as IEEE 754-2008-compatible values.  Other
 floating-point formats may be supported in future extensions.
 
-[#norm:Vf_requrires_Vx]#Vector floating-point instructions require the presence of base scalar
+[#norm:vf_requires_vx]#Vector floating-point instructions require the presence of base scalar
 floating-point extensions corresponding to the supported vector
 floating-point element widths.#
 
@@ -3329,17 +3351,17 @@ NOTE: In particular, future vector extensions supporting 16-bit
 half-precision floating-point values will also require some scalar
 half-precision floating-point support.
 
-[#norm:mstatus_FS_off_V_fp_ill]#If the floating-point unit status field csr:mstatus[fs] is `Off` then any
+[#norm:mstatus_fs_off_V_fp_ill]#If the floating-point unit status field csr:mstatus[fs] is `Off` then any
 attempt to execute a vector floating-point instruction will raise an
-illegal-instruction exception.#  [#norm:mstatus_FS_dirty_V_fp]#Any vector floating-point instruction
+illegal-instruction exception.#  [#norm:mstatus_fs_dirty_V_fp]#Any vector floating-point instruction
 that modifies any floating-point extension state (i.e., floating-point
 CSRs or `f` registers) must set csr:mstatus[fs] to `Dirty`.#
 
-[#norm:vsstatus_mstatus_FS_off_hypervisor_V_fp_ill]#If the hypervisor extension is implemented and V=1, the csr:vsstatus[fs] field is
+[#norm:vsstatus_mstatus_fs_off_hypervisor_V_fp_ill]#If the hypervisor extension is implemented and V=1, the csr:vsstatus[fs] field is
 additionally in effect for vector floating-point instructions.  If
 csr:vsstatus[fs] or csr:mstatus[fs] is `Off` then any
 attempt to execute a vector floating-point instruction will raise an
-illegal-instruction exception.#  [#norm:vsstatus_mstatus_FS_dirty_hypervisor_V_fp]#Any vector floating-point instruction
+illegal-instruction exception.#  [#norm:vsstatus_mstatus_fs_dirty_hypervisor_V_fp]#Any vector floating-point instruction
 that modifies any floating-point extension state (i.e., floating-point
 CSRs or `f` registers) must set both csr:mstatus[fs] and csr:vsstatus[fs] to `Dirty`.#
 
@@ -3502,6 +3524,7 @@ vfrsqrt7.v vd, vs2, vm
 The following table describes the instruction's behavior for all
 classes of floating-point inputs:
 
+[[norm:vfrsqrt7_special_tbl]]
 [cols="1,1,1"]
 [%autowidth,float="center",align="center",options="header"]
 |===
@@ -3566,6 +3589,7 @@ vfrec7.v vd, vs2, vm
 The following table describes the instruction's behavior for all
 classes of floating-point inputs, where _B_ is the exponent bias:
 
+[[norm:vfrec7_special_tbl]]
 [cols="1,1,1,1"]
 [%autowidth,float="center",align="center",options="header"]
 |===
@@ -3594,7 +3618,8 @@ classes of floating-point inputs, where _B_ is the exponent bias:
 |===
 
 NOTE: Subnormal inputs with magnitude at least 2^-(B+1)^ produce normal outputs;
-other subnormal inputs produce infinite outputs.
+other subnormal inputs produce either an infinity or the finite value of
+greatest magnitude, depending on the rounding mode.
 Normal inputs with magnitude at least 2^B-1^ produce subnormal outputs;
 other normal inputs produce normal outputs.
 
@@ -3696,12 +3721,12 @@ mask register (`v0`).#  [#norm:vmfeq_vmfne_vmflt_vmfle_vmfgt_vmfge_tail_agnostic
 operate under a tail-agnostic policy.#
 
 The compare instructions follow the semantics of the scalar
-floating-point compare instructions.  [#norm:vmfeq_vmfne_sNaN_invalid]#insn:vmfeq[] and insn:vmfne[] raise the invalid
-operation exception only on signaling NaN inputs.#  [#norm:vmflt_vmfle_vmfgt_vmfge_sqNaN_invalid]#insn:vmflt[], insn:vmfle[], insn:vmfgt[],
+floating-point compare instructions.  [#norm:vmfeq_vmfne_snan_invalid]#insn:vmfeq[] and insn:vmfne[] raise the invalid
+operation exception only on signaling NaN inputs.#  [#norm:vmflt_vmfle_vmfgt_vmfge_sqnan_invalid]#insn:vmflt[], insn:vmfle[], insn:vmfgt[],
 and insn:vmfge[] raise the invalid operation exception on both signaling and
 quiet NaN inputs.#
-[#norm:vmfne_vdval1_NaN]#insn:vmfne[] writes 1 to the destination element when either
-operand is NaN,# [#norm:vmfeq_vmflt_vmfle_vmfgt_vmfge_vdval0_NaN]#whereas the other compares write 0 when either operand
+[#norm:vmfne_vdval1_nan]#insn:vmfne[] writes 1 to the destination element when either
+operand is NaN,# [#norm:vmfeq_vmflt_vmfle_vmfgt_vmfge_vdval0_nan]#whereas the other compares write 0 when either operand
 is NaN.#
 
 ----
@@ -3754,7 +3779,7 @@ the comparand is a non-NaN constant, the middle two instructions can be
 omitted.
 
 ----
-# Example of implementing isgreater()
+# Example of implementing isgreater() when mask-undisturbed
 vmfeq.vv v0, va, va        # Only set where A is not NaN.
 vmfeq.vv v1, vb, vb        # Only set where B is not NaN.
 vmand.mm v0, v0, v1        # Only set where A and B are ordered,
@@ -3778,7 +3803,7 @@ vfclass.v vd, vs2, vm   # Vector-vector
 
 [#norm:vfclass_op_result]#The 10-bit mask produced by this instruction is placed in the
 least-significant bits of the result elements.  The upper (SEW-10)
-bits of the result are filled with zeros.# [#norm:vfclass_SEWge16]#The instruction is only
+bits of the result are filled with zeros.# [#norm:vfclass_sewge16]#The instruction is only
 defined for SEW=16b and above, so the result will always fit in the
 destination elements.#
 
@@ -3909,7 +3934,7 @@ destination format is converted to the destination format's largest finite value
 [#norm:vreduction_scalar_def]#Vector reduction operations take a vector register group of elements
 and a scalar held in element 0 of a vector register group, and perform a
 reduction using some binary operator, to produce a scalar result in
-element 0 of a vector register group.#  [#norm:vreduction_scalar_disregard_LMUL]#The scalar input and output operands
+element 0 of a vector register group.#  [#norm:vreduction_scalar_disregard_lmul]#The scalar input and output operands
 are held in element 0 of a group with EMUL = ceil(EEW/VLEN), regardless of LMUL setting.#
 
 [#norm:vreduction_vd_overlap_vs]#The destination vector register can overlap the source operands,
@@ -4493,7 +4518,7 @@ around within the vector registers.
 
 The integer scalar read/write instructions transfer a single
 value between a scalar `x` register and element 0 of a vector
-register group with EMUL = ceil(EEW/VLEN).  [#norm:vmv-x-s_vmv-s-x_ignoreLMUL]#The instructions ignore LMUL; EMUL is computed as ceil(EEW/VLEN).#
+register group with EMUL = ceil(EEW/VLEN).  [#norm:vmv-x-s_vmv-s-x_ignorelmul]#The instructions ignore LMUL; EMUL is computed as ceil(EEW/VLEN).#
 
 ----
 vmv.x.s rd, vs2  # x[rd] = vs2[0] (vs1=0)
@@ -4505,7 +4530,7 @@ source vector register to a destination integer register.  If SEW > XLEN, the
 least-significant XLEN bits are transferred and the upper SEW-XLEN bits are
 ignored.  If SEW < XLEN, the value is sign-extended to XLEN bits.#
 
-NOTE: [#norm:vmv-x-s_vstartgevl_vl0]#insn:vmv.x.s[] performs its operation even if csr:vstart[] {ge} csr:vl[] or csr:vl[]=0.#
+NOTE: insn:vmv.x.s[] performs its operation even if csr:vstart[] {ge} csr:vl[] or csr:vl[]=0.
 
 [#norm:vmv-s-x_op]#The insn:vmv.s.x[] instruction copies the scalar integer register to element 0 of
 the destination vector register group with EMUL = ceil(EEW/VLEN).
@@ -4667,7 +4692,7 @@ element csr:vl[]-1 is active, otherwise the destination element update
 follows the current mask agnostic/undisturbed policy.
 If XLEN < SEW, the value is sign-extended to SEW bits.  If
 XLEN > SEW, the least-significant bits are copied over and the high
-SEW-XLEN bits are ignored.#
+XLEN-SEW bits are ignored.#
 
 ----
 vslide1down behavior
@@ -4711,7 +4736,7 @@ NOTE: When SEW=8, insn:vrgather.vv[] can only reference vector elements
 be used to reduce the register capacity needed to hold indices when
 SEW > 16.
 
-[#norm:vrgather_vrgatherei16_id_ge_VLMAX]#If an element index is out of range ( `vs1[i]` {ge} VLMAX )
+[#norm:vrgather_vrgatherei16_id_ge_vlmax]#If an element index is out of range ( `vs1[i]` {ge} VLMAX )
 then zero is returned for the element value.#
 
 [#norm:vrgather-vx_vrgather-vi_op]#Vector-scalar and vector-immediate forms of the register gather are
@@ -4879,7 +4904,7 @@ Permutation instructions with scalar floating-point operands are also provided.
 
 The floating-point scalar read/write instructions transfer a single
 value between a scalar `f` register and element 0 of a vector
-register group with EMUL = ceil(EEW/VLEN).  [#norm:vfmv-f-s_vfmv-s-f_ignoreLMUL]##The instructions ignore LMUL; EMUL is computed as ceil(EEW/VLEN).#
+register group with EMUL = ceil(EEW/VLEN).  [#norm:vfmv-f-s_vfmv-s-f_ignorelmul]#The instructions ignore LMUL; EMUL is computed as ceil(EEW/VLEN).#
 
 ----
 vfmv.f.s rd, vs2  # f[rd] = vs2[0] (rs1=0)
@@ -4962,9 +4987,14 @@ overwrite those elements.
 
 In idempotent memory regions, vector store instructions may have
 updated elements in memory past the element causing a synchronous
-trap.  Non-idempotent memory regions must not have been updated for
-indices equal to or greater than the element that caused a synchronous
-trap during a vector store instruction.
+trap.
+[#norm:vec_store_nonidempotent_no_update]#Non-idempotent memory regions must
+not have been accessed for indices greater than the element that caused the
+trap.
+Furthermore, the element that caused the trap must not have accessed
+non-idempotent memory, except for segment memory accesses, misaligned element
+accesses, and elements wider than XLEN bits, which are permitted to have
+accessed non-idempotent memory.#
 
 Except where noted above, vector instructions are allowed to overwrite
 their inputs, and so in most cases, the vector instruction restart
@@ -5043,6 +5073,7 @@ NOTE: The vector length extensions can be used to either specify
 additional software or architecture profile requirements, or to
 advertise hardware capabilities.
 
+[[norm:Zvl_min_vlen_tbl]]
 .Vector length extensions
 [cols="1,1"]
 [%autowidth,float="center",align="center",options="header"]
@@ -5055,6 +5086,12 @@ advertise hardware capabilities.
 | Zvl256b    | 256
 | Zvl512b    | 512
 | Zvl1024b   | 1024
+| Zvl2048b   | 2048
+| Zvl4096b   | 4096
+| Zvl8192b   | 8192
+| Zvl16384b  | 16384
+| Zvl32768b  | 32768
+| Zvl65536b  | 65536
 |===
 
 NOTE: Longer vector length extensions should follow the same pattern.
@@ -5106,7 +5143,7 @@ as all having an element group size of 1 for all operands statically
 encoded in the instruction.
 
 NOTE: Many operations only make sense with a certain number of
-elements per group (e.g., complex operations require a element group
+elements per group (e.g., complex operations require an element group
 size of 2 and SHA-256 requires an element group size of 4).
 
 ===== Setting csr:vl[]
