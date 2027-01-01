@@ -634,10 +634,21 @@ matrix. `C` receives a packed intermediate result, not the final application
 matrix. Subsequent software must copy or unpack these tiles into that
 matrix, applying any required final layout or accumulation operation.
 
-Each physical accumulator tile has `MLEN × MLEN` elements, where `MLEN = L/TFOLD`,
-and occupies `EMUL_C × L` consecutive doubles in the workspace. Within a
-tile, elements are row-major. Across tiles, the tile-row index varies
-fastest: `c00`, `c10`, and so on, followed by `c01`, `c11`, and so on. This
+Each physical accumulator tile has `MLEN × MLEN` elements, where
+`MLEN = L / TFOLD = EMUL_C × TFOLD`, and occupies `EMUL_C × L` consecutive
+doubles in the workspace. The ordinary RVV stores write each tile in
+register-group element order. Each successive register holds the next
+`TFOLD` columns of the tile, with rows in increasing order.
+
+For zero-based row and column indices `i` and `j` within a tile, the offset
+in doubles from the start of that tile is
+
+    (j / TFOLD) * L + i * TFOLD + (j % TFOLD)
+
+Here `/` denotes integer division and `%` denotes remainder.
+
+Across tiles, the tile-row index varies fastest, giving `c00`, `c10`,
+and so on, followed by `c01`, `c11`, and so on. This
 matches the ascending accumulator-register-group order in
 <<microdgemm-example>>, without assigning fixed registers to C variables.
 
@@ -1365,8 +1376,8 @@ constrain the behavior further, for example by requiring the exception.
 ====
 
 [#ime-geometry-fig]
-.Geometry of matrix tiles and element ordering for `VLEN`/`SEW` (vector length in C element width) = 32 and `TFOLD`=4. Vector register groups are interpreted as 2D tiles. Vector element indices show the tile element order. (a) Non-widening case (`W`=1) with A, B, and C having the same `SEW`. (b) Double-widening case (`W`=2) with A and B at half the `SEW` of C, with two narrow input elements packed into each `SEW`-wide storage position.
-image::svg/ime-geometry.svg[width=100%, align=center, alt="Diagram of matrix tile geometry and multiplier configuration parameters."]
+.Geometry of matrix tiles and element ordering for `VLEN/SEW` = 32, `TFOLD` = 4, and `LMUL` = 1, with all columns of C active. Vector element indices show the element order within each register. The blue arrows indicate the traversal order, and the peach rounded outlines identify `SEW`-wide storage positions. (a) Non-widening case (`W` = 1), with A, B, and C elements of width `SEW`. (b) Double-widening case (`W` = 2), with A and B elements of width `SEW/2` and C elements of width `SEW`. Each input storage position contains two consecutive logical K elements, shown horizontally in A and vertically in B^T^.
+image::svg/ime-geometry.svg[width=100%, align=center, alt="Matrix tile geometry for W = 1 and W = 2. For W = 2, each storage position groups two consecutive K elements horizontally in A and vertically in transposed B."]
 
 The effective K-dimension of the multiplication (shared inner dimension of A and B^T^) is determined by `TFOLD` from `vtype`, scaled by a per-instruction widening factor `W` and further multiplied by `LMUL`:
 
@@ -2624,6 +2635,10 @@ below.
   implementation-defined parameter `psm` ∈ {`0`, `1`}.
 
 ** If `psm=0`, the partial sum `S` is formed using exact computation: the contributing products and sums are computed in sufficiently precise internal form, without rounding to the C accumulator format, until the next rounding step defined by this specification.
+   If all products in an evaluated group are zeros of the same sign,
+   the partial sum `S` shall be zero of that sign. In every other case
+   where the exact sum is zero, `S` shall be `−0` when `frm` is `RDN`
+   and `+0` otherwise. This rule applies for all values of `rnd`.
 
 ** If `psm=1`, the partial sum `S` is formed using an
    _implementation-defined_ non-exact reduction of the group's products. The
@@ -2661,6 +2676,11 @@ Let `P` denote the contribution of the current group after the partial sum
 `rnd`. For `rnd=frm` or `rnd=rto`, `P` is the partial sum rounded to the C
 accumulator format using the specified rule. For `rnd=xct`, `P` is retained
 in internal form without first rounding it to the C accumulator format.
+
+Finite E8M0 scaling and all three treatments selected by `rnd` preserve
+the sign of an already exact zero. A nonzero value that rounds to zero
+follows the applicable rounding rule. The subsequent addition to the
+running accumulator determines the sign of its own zero result using `frm`.
 
 Each group updates the running accumulator as follows:
 
@@ -2992,8 +3012,10 @@ exception flags may be raised:
 
 * `fp_mul_exact` forms the exact internal product of two FP operands. For
   finite operands, including subnormal operands and signed zeros, no rounding
-  to the C accumulator format is performed at this point. Special values are
-  handled according to the rules of the operand formats.
+  to the C accumulator format is performed at this point.
+  The sign bit of an exact zero product returned by `fp_mul_exact` shall
+  be the exclusive OR of the operand sign bits.
+  Special values are handled according to the rules of the operand formats.
   For example, signaling NaN operands and invalid operations such as zero
   multiplied by infinity raise the invalid-operation flag and produce an
   internal NaN value. The payload of an internal NaN value is not
@@ -3001,7 +3023,11 @@ exception flags may be raised:
 
 * `fp_internal_add` forms the exact internal sum of two internal FP values.
   For finite operands, no rounding to the C accumulator format is performed
-  at this point. Special values are handled according to the rules of the
+  at this point. For an exactly zero sum, `fp_internal_add` shall preserve
+  the sign of two like-signed zeros. For opposite signs it shall return
+  `−0` when `frm` is `RDN` and `+0` otherwise. Selecting the sign introduces
+  no rounding step and raises no exception flags.
+  Special values are handled according to the rules of the
   participating FP values.
   For example, adding infinities of opposite signs raises the
   invalid-operation flag and produces an internal NaN value. The payload
@@ -3058,8 +3084,9 @@ define both the result bits and the accrued exception flags.
 
 For `psm=1`, the implementation-specific SAIL fragment that completes the
 architectural disclosure shall define both the result value produced by the
-non-exact reduction and any floating-point exception flags raised by that
-reduction. This definition includes any result or exception-flag behavior
+non-exact reduction, including the sign of a zero result, and any
+floating-point exception flags raised by that reduction.
+This definition includes any result or exception-flag behavior
 that depends on product order. When composed with the shared SAIL-like
 pseudocode of this specification, the implementation-specific fragment shall
 reproduce both the hardware result bits and the hardware accrued `fflags`
@@ -3674,11 +3701,15 @@ Option 2.
 
 [source,asm]
 ----
-    # a0 = &scale_A, a1 = &scale_B (MLEN × S_blocks bytes each), a2 = MLEN × S_blocks
+    # a0 = &scale_A, a1 = &scale_B
+    # a2 = MLEN × S_blocks
     vsetvli  t0, a2, e8, mf2, ta, ma
     vle8.v   v1, (a0)             # load scale_A
     vle8.v   v2, (a1)             # load scale_B
-    vzip.vv  v0, v1, v2           # interleave bytes, EMUL = 2 × mf2 = m1
+
+    slli     t1, a2, 1            # number of output bytes
+    vsetvli  t0, t1, e8, m1, ta, ma
+    vzip.vv  v0, v1, v2           # interleave scale_A and scale_B
 ----
 
 The `vzip.vv` instruction interleaves at `SEW`=8: the byte sequence
@@ -3687,15 +3718,15 @@ elements yields `element[i] = B[i]<<8 | A[i]`, which is exactly the
 required paired layout.
 
 .E8M0 scale-packing instruction count comparison
-[cols="1,1,1,1", options="header"]
+[cols="29,23,18,20,10", options="header"]
 |===
-| Option | Data instructions | `vsetvli` calls | Total
+| Option | Vector data instructions | `vsetvli` calls | Scalar instructions | Total
 
-| 1 (`vmtl.v` pre-paired)           | 1 | 1 | 2
-| 2 (`vle16.v` pre-paired)          | 1 | 1 | 2
-| 3 (Base V)                      | 5 | 2 | 7
-| 4 (Zvbb)                        | 4 | 2 | 6
-| 5 (Zvzip)                       | 3 | 1 | 4
+| 1 (`vmtl.v` pre-paired)  | 1 | 1 | 0 | 2
+| 2 (`vle16.v` pre-paired) | 1 | 1 | 0 | 2
+| 3 (Base V)              | 6 | 2 | 0 | 8
+| 4 (Zvbb)                | 5 | 2 | 0 | 7
+| 5 (Zvzip)               | 3 | 2 | 1 | 6
 |===
 
 The counts above cover only the local scale-loading or scale-packing
@@ -3727,14 +3758,16 @@ compute-time `TFOLD=4` uses `TF4`.
 
 [source,asm]
 ----
-    # a0 = &scale_A, a1 = &scale_B (MLEN rows, LD bytes between rows)
-    # a2 = MLEN × R (= VLEN / 16), a3 = LD (leading dimension in bytes)
+    # a0 = &scale_A, a1 = &scale_B
+    # a2 = MLEN × R (= VLEN / 16)
+    # a3 = LD (leading dimension in bytes)
     # TFOLD_IMM encodes the exact compute-time TFOLD (= R).
     vsetvli  t0, a2, e8, m1, ta, ma
-    vmtl.v   v1, (a0), a3, TFOLD_IMM # exact-immediate tile load of scale_A
-    vmtl.v   v2, (a1), a3, TFOLD_IMM # exact-immediate tile load of scale_B
-    vsetvli  t0, a2, e8, mf2, ta, ma
-    vzip.vv  v0, v1, v2              # pair into 16-bit layout
+    vmtl.v   v1, (a0), a3, TFOLD_IMM
+    vmtl.v   v2, (a1), a3, TFOLD_IMM
+
+    vsetvli  t0, zero, e8, m1, ta, ma
+    vzip.vv  v0, v1, v2
 ----
 
 The nonzero instruction-`TFOLD` field is used exactly and is not
@@ -3778,13 +3811,25 @@ The byte address of the element at offset `d` along the stride direction and off
 
 ==== Tile geometry for loads and stores
 
-The tile dimensions are fully determined by the current `vtype` settings (`SEW`, `VL`, `LMUL`, and `TFOLD`), consistent with the operand geometry of the multiply-accumulate instructions.
-The tile load and store instructions make use of the following parameters from the CSRs:
+The geometry of a tile load or store is determined by `VLEN`, the current
+vector configuration, and the effective `TFOLD` of the instruction.
+The following parameters are used:
 
-* `SEW` — element width
-* `VL` — active vector length in `SEW`-bit storage elements; a partial final line is permitted
-* `LMUL` — vector length multiplier
-* `TFOLD` — selected tile fold length, read from `tfold[2:0]` in `vtype`
+* `SEW` — storage element width, determined by `vtype.vsew`.
+* `VL` — vector length in `SEW`-bit storage elements, obtained from the `vl` CSR.
+  A partial final transfer line is permitted.
+* `LMUL` — vector length multiplier, determined by `vtype.vlmul`.
+* `TFOLD` — effective tile fold length for the instruction.
+
+For a tile load or store, `effective_tfold` denotes the decoded `TFOLD`
+value used by that instruction. A nonzero instruction `TFOLD` field
+supplies the effective value. Otherwise, the value decoded from
+`vtype.tfold[2:0]` is used. An instruction-immediate override does not
+modify `vtype.tfold`.
+
+Unless otherwise specified, `TFOLD` in the tile load/store geometry and
+address calculations, including the default leading dimension, denotes
+this effective value.
 
 For tile loads and stores, `TFOLD` acts only as the fold length of the
 tile within each register: each line transferred between memory and a
@@ -3840,24 +3885,26 @@ transposing variants:
   the layout of the register group being loaded/stored.
 
 * For the transposing load/store (`vmttl.v`, `vmtts.v`), `LD` = `VLEN` ÷ (`SEW` × `TFOLD`)
-  (= `MLEN`, the tile edge) — the leading dimension of a matrix tile that
-  exactly fills one vector register group when transposed.
+  — the leading dimension of a matrix tile that exactly fills one vector
+  register group when transposed. This equals `MLEN` when the transfer and
+  the computation use the same storage `SEW` and effective `TFOLD`.
 
 (Each instruction restates its own default; the two values coincide only
 when `VLEN` ÷ `SEW` = `TFOLD`² × `LMUL`.)
 
 [NOTE]
 ====
-It is expected that implementations will optimize the case of `rs2 = x0` to load/store a vector register group with contiguous `VL` elements in memory.
+Implementations are expected to optimize tile loads and stores with
+`rs2 = x0`. For a full-length, unmasked transfer with `vstart = 0` and
+`VL = VLMAX`, both the order-preserving and transposing variants access
+a contiguous region of memory, although their traversal orders may differ.
+
+For a reduced `VL`, a transposing transfer may access a noncontiguous
+subset of that region, even when `VL` is a multiple of the transfer line
+size.
 
 Efficient implementations of tile loads with `rs2 = x0` are essential to high-performance linear algebra kernels.
 ====
-
-For a tile load/store instruction, `effective_tfold` denotes the decoded
-semantic `TFOLD` value used by that instruction. If the instruction's `TFOLD`
-field is nonzero, its decoded value is used; otherwise, the value decoded
-from `vtype.tfold[2:0]` is used. An instruction-immediate override does not
-modify `vtype.tfold`.
 
 Let `D = effective_tfold × LMUL` be the transfer line size. Any
 architectural `VL` in the range `0 ≤ VL ≤ VLMAX` is permitted, subject
@@ -3900,7 +3947,13 @@ All tile load/store instructions support two optional operands that follow `rs2`
 * A _mask_ specifier `v0.t`, which enables element-level masking using `v0` as the mask register.
   When omitted, all elements are unmasked.
 
-When both are present, the immediate `TFOLD` precedes the mask: `vmtts.v v4,(a0),a1,TF64,v0.t`.
+When both optional operands are present, `TFOLD_IMM` precedes the mask specifier.
+For example,
+
+[source,asm]
+----
+    vmts.v v4, (a0), a1, TF64, v0.t
+----
 
 Tile load and store instructions follow the standard vector element-status semantics, except that a tile load always leaves inactive and tail destination elements undisturbed: the tail-agnostic (`vtype.vta`) and mask-agnostic (`vtype.vma`) fill policies do not apply to tile loads. This matches the operational pseudocode, which writes only active body elements, and the undisturbed-without-read tile philosophy described in <<integrated-matrix-c-tile-tail-policy>>.
 
@@ -3921,26 +3974,28 @@ The following rules apply to all tile load/store instructions:
   Fractional and reserved `LMUL` encodings raise an illegal-instruction
   exception.
 
-* The effective `TFOLD` is taken from the nonzero instruction `TFOLD` field,
-  when present. Otherwise, it is taken from `vtype.tfold[2:0]`.
+* If the instruction `TFOLD` field is nonzero, the effective `TFOLD` is
+  the value decoded from that field. Otherwise, the effective `TFOLD`
+  is the value decoded from `vtype.tfold[2:0]`.
 
 * If both the instruction `TFOLD` field and `vtype.tfold[2:0]` are zero,
   no effective `TFOLD` is selected and the instruction raises an
   illegal-instruction exception.
 
-* A nonzero instruction `TFOLD` field selects its exact encoded `TFOLD`
+* A nonzero instruction `TFOLD` field selects its exact decoded value
   for that instruction. The immediate value is not WARL-clamped and does
   not modify `vtype.tfold[2:0]`. It is not restricted to the
   architecturally permissible or implementation-supported `TFOLD` values
-  of the `tfold[2:0]` field: those values are defined by the C register
-  group of a multiply-accumulate, and a tile load or store has no C
+  of the `tfold[2:0]` field. Those restrictions arise from the C register
+  group of a multiply-accumulate instruction, and a tile load or store has no C
   register group.
-  If the encoded `TFOLD` exceeds `VLEN` ÷ `SEW`, the instruction raises
-  an illegal-instruction exception. An implementation shall support every
-  encoded `TFOLD` that does not exceed `VLEN` ÷ `SEW`. The bound is the
-  condition for a `TFOLD`-element segment of a transfer line to fit in one
-  vector register; it also keeps the transposing default leading dimension
-  `VLEN` ÷ (`SEW` × `TFOLD`) at least 1.
++
+If the decoded immediate `TFOLD` exceeds `VLEN` ÷ `SEW`, the instruction
+raises an illegal-instruction exception. An implementation shall support
+every encodable nonzero immediate `TFOLD` that does not exceed `VLEN` ÷
+`SEW`. This bound ensures that a `TFOLD`-element segment of a transfer
+line fits in one vector register and that the default leading dimension
+of a transposing transfer, `VLEN` ÷ (`SEW` × `TFOLD`), is at least 1.
 
 * `VL` need not be a multiple of `effective_tfold * LMUL`. All values
   in the architectural range `0 ≤ VL ≤ VLMAX` are permitted; a remainder
@@ -4039,7 +4094,13 @@ All tile load/store instructions support two optional operands that follow `rs2`
 * A _mask_ specifier `v0.t`, which enables element-level masking using `v0` as the mask register.
   When omitted, all elements are unmasked.
 
-When both are present, the immediate `TFOLD` precedes the mask: `vmtts.v v4,(a0),a1,TF64,v0.t`.
+When both optional operands are present, `TFOLD_IMM` precedes the mask specifier.
+For example,
+
+[source,asm]
+----
+    vmtts.v v4, (a0), a1, TF64, v0.t
+----
 
 Tile load and store instructions follow the standard vector element-status semantics, except that a tile load always leaves inactive and tail destination elements undisturbed: the tail-agnostic (`vtype.vta`) and mask-agnostic (`vtype.vma`) fill policies do not apply to tile loads. This matches the operational pseudocode, which writes only active body elements, and the undisturbed-without-read tile philosophy described in <<integrated-matrix-c-tile-tail-policy>>.
 
@@ -4222,10 +4283,13 @@ where:
 
     NLEN_MAX = MLEN
 
-Thus the physical row-major position of C element C~i,j~ within
-the C accumulator tile is:
+The row-major position of C~i,j~ in the full physical tile is
 
     i × NLEN_MAX + j
+
+The tile-to-register mapping converts this position to a flat
+register-group element index. Each register holds `TFOLD` consecutive
+columns of every row.
 
 The active computation updates only the sub-tile:
 
@@ -4622,7 +4686,7 @@ without requiring hand-written assembly.
 The naming convention and type system extend the RISC-V V Intrinsics API
 (RISC-V International, _RISC-V V Intrinsics API Specification_):
 
-* Function names take the form `__riscv_{mnemonic}_{type-suffix}`.
+* Function names take the form `+__riscv_{mnemonic}_{type-suffix}+`.
 
 * The _type-suffix_ encodes the *accumulator C* type for
   multiply-accumulate intrinsics, and the destination/source register
@@ -4683,10 +4747,15 @@ decompose an `m16` accumulator value from `m8` halves.
   FP64) or a standard-width integer (Int8–Int64), no input-type suffix is
   needed for the default encoding.
 
-* When `altfmt_A ≠ altfmt_B` (mixed input formats), both input-type suffixes
-  appear separated by an underscore, with the A suffix first:
-  `__riscv_{mnemonic}_vv_{accum}_{inputA}_{inputB}`.
-  When `altfmt_A = altfmt_B`, a single input-type suffix suffices.
+* For floating-point multiply-accumulate intrinsics with different input
+  formats (`altfmt_A ≠ altfmt_B`), the long-form name shall include both
+  input-type suffixes after the accumulator type suffix, with A first and
+  B second. This requirement applies even when the accumulator uses its
+  default format. The resulting name has the form
+  `+__riscv_{mnemonic}_vv_{accum}_{inputA}_{inputB}+`.
+  When the floating-point input formats agree, a single input-type suffix
+  suffices if one is required. Mixed-sign integer inputs use the `_su` or
+  `_us` qualifier.
 
 * The canonical suffix ordering for multiply-accumulate long-form
 names is:
@@ -4918,14 +4987,14 @@ eight registers (offsets 8 through 15).
 
 The pair and unpair operations have pure value semantics:
 
-* `__riscv_ime_vunpairlo_*m16(src)` returns an `m8` value bitwise equal
-  to the low half of `src`, and `__riscv_ime_vunpairhi_*m16(src)` returns
+* `+__riscv_ime_vunpairlo_*m16(src)+` returns an `m8` value bitwise equal
+  to the low half of `src`, and `+__riscv_ime_vunpairhi_*m16(src)+` returns
   an `m8` value bitwise equal to the high half. The `m16` source value is
   unchanged. The returned C-language value does not alias the source
   C-language value. Subsequent operations on the returned value do not modify
   `src`.
 
-* `__riscv_ime_vpair_*m16(lo, hi)` returns an `m16` accumulator value
+* `+__riscv_ime_vpair_*m16(lo, hi)+` returns an `m16` accumulator value
   whose low and high halves are bitwise equal to `lo` and `hi`,
   respectively. The input values are unchanged, and the result does not
   alias either input C-language value.
@@ -4933,11 +5002,11 @@ The pair and unpair operations have pure value semantics:
 For values with matching accumulator element types, the following identities
 hold bitwise:
 
-* `__riscv_ime_vunpairlo(__riscv_ime_vpair(lo, hi))` is equal to `lo`.
+* `+__riscv_ime_vunpairlo(__riscv_ime_vpair(lo, hi))+` is equal to `lo`.
 
-* `__riscv_ime_vunpairhi(__riscv_ime_vpair(lo, hi))` is equal to `hi`.
+* `+__riscv_ime_vunpairhi(__riscv_ime_vpair(lo, hi))+` is equal to `hi`.
 
-* `__riscv_ime_vpair(__riscv_ime_vunpairlo(src), __riscv_ime_vunpairhi(src))`
+* `+__riscv_ime_vpair(__riscv_ime_vunpairlo(src), __riscv_ime_vunpairhi(src))+`
   is equal to `src`.
 
 These are bitwise identities, not floating-point numerical comparisons;
@@ -4956,17 +5025,17 @@ conversion.
 A compiler should model the pair and unpair pseudo-intrinsics as pure
 register-group composition and extraction operations:
 
-[cols="3,2,2,5", options="header"]
+[cols="40,12,12,36", options="header"]
 |===
 | Operation | DEFs | USEs | Notes
 
-| `__riscv_ime_vunpairlo` / `__riscv_ime_vunpairhi`
+| `+__riscv_ime_vunpairlo+` / `+__riscv_ime_vunpairhi+`
 | result
 | `src`
 | Pure extraction of one half. There is no DEF of `src` and no hidden
   C-language alias between the result and `src`.
 
-| `__riscv_ime_vpair`
+| `+__riscv_ime_vpair+`
 | result
 | `lo`, `hi`
 | Pure composition. There is no DEF of either input and no hidden
@@ -4993,27 +5062,29 @@ so that neither pairing nor unpairing requires data movement.
 ===== Overloaded short forms (GCC and Clang)
 
 In addition to the canonical long-form names described above, each intrinsic
-is available under the shorter name `__riscv_{mnemonic}` with compiler-managed
+is available under the shorter name `+__riscv_{mnemonic}+` with compiler-managed
 overload resolution: GCC resolves calls through its `resolve_overloaded_builtin`
-mechanism; Clang uses `__attribute__((overloadable))`; C++ compilers use
+mechanism; Clang uses `+__attribute__((overloadable))+`; C++ compilers use
 standard function overloading.
-In these short forms the compiler selects the correct instruction variant
-solely from the types of `vd`, `vs1`, and `vs2`; no `_lm{N}` qualifier,
-no input-type suffix, and no `_su` / `_us` sign suffix is needed in user code.
+For a given overloaded multiply-accumulate name, the compiler selects
+the variant from the types of `vd`, `vs1`, and `vs2`.
 
-The types of the arguments fully determine every variant:
+* The type of `vd` determines `SEW`, `EMUL_C`, and, for a floating-point
+  accumulator, its format (`altfmt`).
 
-* `vd` type → accumulator `SEW` and `EMUL_C`.
+* The types of `vs1` and `vs2` determine the input `EEW` and `LMUL`. They
+  also determine the formats of A and B (`altfmt_A` and `altfmt_B`,
+  respectively) for floating-point inputs, or each input's signedness for
+  integer inputs.
+
+These short forms require no `_lm{N}` qualifier, input-type suffix, or
+`_su` / `_us` sign suffix in user code.
 
 An overloaded multiply-accumulate intrinsic may use an IME `m16`
 accumulator type for `vd` when the selected tile geometry gives
 `EMUL_C = 16`. The `vs1` and `vs2` argument types continue to
 determine the A and B input `LMUL`, and therefore use only
 `m1`, `m2`, `m4`, or `m8`.
-
-* `vs1` / `vs2` types → input `EEW` and `LMUL`; for integer operations, signed
-  vs. unsigned; for floating-point operations, the FP format (e.g., FP16
-  vs. BF16 for `altfmt`).
 
 [source,c]
 --
@@ -5025,7 +5096,7 @@ vint32m2_t __riscv_vmmacc_vv_i32m2_lm2(vint32m2_t vd, vint32m2_t vs1, vint32m2_t
 vint32m2_t __riscv_vmmacc_vv(vint32m2_t vd, vint32m1_t vs1, vint32m1_t vs2, size_t vl) __attribute__((overloadable));
 vint32m2_t __riscv_vmmacc_vv(vint32m2_t vd, vint32m2_t vs1, vint32m2_t vs2, size_t vl) __attribute__((overloadable));
 
-/* FP format (altfmt) resolved by vs1/vs2 type — no suffix needed: */
+/* vs1 and vs2 select altfmt_A and altfmt_B, respectively. */
 vfloat32m2_t __riscv_vfwmmacc_vv(vfloat32m2_t vd, vfloat16m1_t  vs1, vfloat16m1_t  vs2, size_t vl) __attribute__((overloadable));
 vfloat32m2_t __riscv_vfwmmacc_vv(vfloat32m2_t vd, vbfloat16m1_t vs1, vbfloat16m1_t vs2, size_t vl) __attribute__((overloadable));
 
@@ -5038,7 +5109,7 @@ vfloat32m16_t __riscv_vfmmacc_vv(vfloat32m16_t vd, vfloat32m1_t  vs1, vfloat32m1
 --
 
 NOTE: The mechanism used for overload resolution in C is compiler-specific
-(`resolve_overloaded_builtin` in GCC, `__attribute__((overloadable))` in Clang).
+(`resolve_overloaded_builtin` in GCC, `+__attribute__((overloadable))+` in Clang).
 The resulting user-visible API is identical across compilers; only the internal
 implementation differs.
 
@@ -5387,11 +5458,19 @@ the `TFOLD`-selection intrinsics.
 The argument may be a compile-time constant or a runtime scalar value.
 The program shall supply an in-domain value that is architecturally
 permissible and implementation-supported for the execution-time (`VLEN`,
-storage `SEW`) configuration. This precondition is stricter than the
-instruction-`TFOLD` bound that applies to the `_TF{N}` forms (see
-<<integrated-matrix-immediate-lambda-mask-qualifiers>>), because a value
-that is not a compile-time constant is lowered through `vtype.tfold[2:0]`,
-which holds only supported values. All other legality requirements in
+storage `SEW`) configuration. This precondition applies even when the
+argument is a compile-time constant and the compiler generates a tile
+load or store with a nonzero instruction `TFOLD` field.
+
+This precondition permits the compiler to use the dynamic instruction
+form, for which `vtype.tfold[2:0]` can supply only an implementation-supported
+nonzero `TFOLD` value. The `_TF{N}` forms have the less restrictive
+instruction-immediate bound described in
+<<integrated-matrix-immediate-lambda-mask-qualifiers>>. The choice of
+instruction sequence used to implement an intrinsic does not change
+its caller preconditions.
+
+All other legality requirements in
 <<integrated-matrix-tile-ls-legality>> also apply. There is no vector-length
 divisibility precondition: both runtime-`TFOLD` and `_TF{N}` forms retain the
 exact `VL`-defined transfer body, including any partial final line, subject
@@ -5598,11 +5677,12 @@ shall be at least 8. The number of logical elements packed into each
 storage element is `S / logical_EEW`.
 
 The `ld` and `vl` arguments of an `_as_e{S}` intrinsic are counted in
-storage elements of width `S`, not in logical narrow elements. The runtime
-`tfold` argument (or the `_TF{N}` qualifier) supplies the exact `TFOLD`
-used with that storage `SEW`; `tfold * LMUL` is a number of storage
-elements, not logical narrow elements. No numeric conversion is performed.
-The operation is a bit-preserving load or store of packed storage elements.
+storage elements of width `S`. The runtime `tfold` argument or the
+`_TF{N}` qualifier supplies the exact `TFOLD` used with that storage
+`SEW`. A complete transfer line contains `TFOLD` × `LMUL` storage elements,
+corresponding to `TFOLD` × `LMUL` × (`S` / `logical_EEW`) logical elements.
+No numeric conversion is performed. The operation is a bit-preserving
+load or store of packed storage elements.
 
 For storage-width-qualified tile load/store intrinsics, the base pointer
 type is determined by the storage width `S`, not by the logical element
@@ -5634,7 +5714,9 @@ The logical type suffix continues to determine the vector type returned
 by a load or supplied to a store. No numeric conversion is performed.
 
 When `S` is the natural storage width of the logical type, the `_as_e{S}`
-form and the unqualified form are equivalent. For example,
+form and the unqualified form have the same transfer semantics. Their
+base pointer types are determined by the respective intrinsic declarations
+and need not be identical. For example,
 `+__riscv_vmtl_v_f8e4m3m1_as_e8+` is equivalent to
 `+__riscv_vmtl_v_f8e4m3m1+`, and `+__riscv_vmtl_v_i4m1_as_e8+` is equivalent
 to `+__riscv_vmtl_v_i4m1+`.
@@ -5727,14 +5809,18 @@ argument. The `_TF{N}` value is exact and does not depend on the incoming
 
 The immediate requests the exact value `N` and is not WARL-canonicalized.
 It is not restricted to the architecturally permissible or
-implementation-supported `TFOLD` values for the execution-time (`VLEN`,
-`SEW`) configuration: the program shall ensure only that `N` does not
-exceed `VLEN` ÷ `SEW`, where `SEW` is the storage `SEW` of the call (`S`
-for an `_as_e{S}` form). Otherwise, the tile load/store instruction
-raises an illegal-instruction exception as specified in
-<<integrated-matrix-tile-ls-legality>>. A call is therefore legal on
-every implementation of the compilation target when `N` ≤ `VLEN_min` ÷
-`SEW`, where `VLEN_min` is the minimum `VLEN` the target guarantees.
+implementation-supported `TFOLD` values of `vtype.tfold` for the
+execution-time configuration.
+
+The value `N` shall not exceed `VLEN` ÷ `SEW`, where `SEW` is the storage
+element width of the call (`S` for an `_as_e{S}` form). If `N` exceeds
+this bound, the tile load/store instruction raises an illegal-instruction
+exception as specified in <<integrated-matrix-tile-ls-legality>>.
+
+The immediate satisfies this bound on every implementation of the
+compilation target if `N` ≤ `VLEN_min` ÷ `SEW`, where `VLEN_min` is the
+minimum `VLEN` guaranteed by the target. All other legality requirements
+of the intrinsic and the underlying instruction continue to apply.
 
 A compiler may diagnose a `_TF{N}` intrinsic when the compilation target
 proves that `N` exceeds `VLEN` ÷ `SEW`. Such a diagnostic is not required
@@ -5757,19 +5843,20 @@ void         __riscv_vmtts_v_i32m1_TF4 (int32_t *base, size_t ld, vint32m1_t vs3
 --
 
 Tile load and store intrinsics support an optional mask through the
-`_m` suffix. The masked load takes a leading `vbool{N}_t mask` argument;
-the masked store takes a leading `vbool{N}_t mask` followed by the usual
-arguments.
+`_m` suffix. The masked load takes a leading `vbool{Q}_t mask` argument.
+The masked store takes a leading `vbool{Q}_t mask` argument followed by
+the usual arguments.
 
 The mask type follows the standard RISC-V Vector Intrinsics mask-ratio
-rule. For a tile load/store whose storage element width (instruction
+rule. For a tile load or store whose storage element width (instruction
 `SEW`) is `S` and whose tile operand uses `LMUL`, the mask-ratio parameter
 is
 
-    N = S / LMUL
+    Q = S / LMUL
 
-and the mask argument type is `vbool{N}_t`. Here `N` denotes the mask
-ratio, not the width of a mask element; every mask element is one bit.
+and the mask argument type is `vbool{Q}_t`. Here `Q` denotes the mask
+ratio. Every mask element is one bit, independently of the value of `Q`.
+
 For an unqualified natural-storage intrinsic, `S` is the natural storage
 width of the logical type. In particular, unqualified OFP4 and Int4
 intrinsics use `S=8`. For an `_as_e{S}` intrinsic, `S` is the storage
@@ -6090,11 +6177,10 @@ vfloat32m2_t __riscv_vfwmmacc_vv_f32m2_f16m1_bf16m1(vfloat32m2_t vd,
    The accumulator type appears once, followed by both input types: */
 vbfloat16m4_t __riscv_vfwmmacc_vv_bf16m4_f8e4m3m1_f8e5m2m1(vbfloat16m4_t vd,
                                                               vfloat8e4m3m1_t vs1, vfloat8e5m2m1_t vs2, size_t vl);
-/* Mixed OFP8 → OFP8 (non-widening vfmmacc.vv).  Both input formats and
-   the accumulator format are independent; up to three type tokens: */
+/* Mixed OFP8 inputs use the three type suffixes C, A, B. */
 vfloat8e4m3m1_t __riscv_vfmmacc_vv_f8e4m3m1_f8e4m3m1_f8e5m2m1(vfloat8e4m3m1_t vd,
                                                                   vfloat8e4m3m1_t vs1, vfloat8e5m2m1_t vs2, size_t vl);
-/* Overloaded short forms — compiler resolves from vs1/vs2 types: */
+/* Overload selection uses the types of vd, vs1, and vs2. */
 vfloat16m4_t __riscv_vfwmmacc_vv(vfloat16m4_t vd,
                                   vfloat8e4m3m1_t vs1, vfloat8e5m2m1_t vs2, size_t vl) __attribute__((overloadable));
 vfloat32m2_t __riscv_vfwmmacc_vv(vfloat32m2_t vd,
@@ -6103,12 +6189,10 @@ vbfloat16m4_t __riscv_vfwmmacc_vv(vbfloat16m4_t vd,
                                     vfloat8e4m3m1_t vs1, vfloat8e5m2m1_t vs2, size_t vl) __attribute__((overloadable));
 --
 
-The three-token long-form name encodes the accumulator type first (as
-the canonical type-suffix), followed by the A and B input-type suffixes
-in order. When the accumulator is the default for the given instruction
-and `SEW` (e.g., FP16 for `vfwmmacc.vv` with 8-bit inputs), the two-token
-form is used; the three-token form arises only when the accumulator type
-itself is a non-default selection (e.g., BF16 from `vfwmmacc.vv`).
+For mixed floating-point inputs, the three type suffixes identify C, A,
+and B, in that order. The E4M3 × E5M2 examples use both input suffixes
+with either an FP16 or a BF16 accumulator. If the accumulator and one
+input have the same type, the type suffix appears in both positions.
 
 The integer-input floating-point-accumulate MX instructions
 (`vfwimmacc.vv`, `vfqimmacc.vv`, and `vf8wimmacc.vv`) exist only in
@@ -6286,12 +6370,6 @@ function decode_vtfold(tfold_enc : bits(3)) -> option(int) =
   if tfold_enc == 0b000 then None()
   else Some(2 ^ (unsigned(tfold_enc) - 1))
 
-// Return true only when the exact tfold value is supported for the
-// current VLEN and the supplied SEW.
-//
-// TFOLD support does not depend on LMUL.
-val is_ime_tfold_supported : (int, int) -> bool
-
 // Decode vtype.vlmul for an IME instruction.
 // IME permits only integer LMUL values 1, 2, 4, and 8.
 function decode_ime_lmul() -> int = {
@@ -6323,11 +6401,9 @@ function decode_tile_tfold(tfold_enc : bits(3), SEW : int) -> int =
       imm_tfold
     },
     None() => match decode_vtfold(vtype[tfold]) {
-      Some(vt_tfold) => {
-        if not (is_ime_tfold_supported(SEW, vt_tfold)) then
-          return Illegal_Instruction();
-        vt_tfold
-      },
+      // A nonzero TFOLD selected in vtype is
+      // guaranteed to be supported by the WARL rules.
+      Some(vt_tfold) => vt_tfold,
       None() => return Illegal_Instruction()
     }
   }
@@ -6374,6 +6450,16 @@ function check_gemm_reg_groups(g : gemm_geom,
 
   if vd_overlaps_input then
     return Illegal_Instruction()
+}
+
+function check_scaled_gemm_reg_groups(g : gemm_geom,
+    vs1 : regidx, vs2 : regidx, vd : regidx) -> unit = {
+  // The v0 overlap restriction applies even when VL=0.
+  if unsigned(vs1) == 0 | unsigned(vs2) == 0 |
+     unsigned(vd) == 0 then
+    return Illegal_Instruction();
+
+  check_gemm_reg_groups(g, vs1, vs2, vd)
 }
 
 
@@ -6452,8 +6538,8 @@ function mat_B_idx(k : int, j : int, K_eff : int,
                    epr : int) -> int =
   tile_reg_idx(j * K_eff + k, LMUL, tfold * W, epr)
 
-// C[i, j] in vd: C is stored in a fixed physical row-major tile.
-// The physical row stride is NLEN_MAX (= MLEN), not the active column count NLEN.
+// Use the full tile width NLEN_MAX (= MLEN) even when NLEN is smaller.
+// tile_reg_idx maps this position to a flat register-group index.
 // EMUL_C = VLEN / (SEW * tfold^2) is the number of registers in the C group.
 function mat_C_idx(i : int, j : int, NLEN_MAX : int,
                    EMUL_C : int, tfold : int, epr : int) -> int =
@@ -6536,8 +6622,6 @@ function decode_gemm_geometry(W : int) -> gemm_geom = {
       Some(decoded_tfold) => decoded_tfold,
       None()             => return Illegal_Instruction()
     };
-  if not (is_ime_tfold_supported(EEW_C, tfold)) then
-    return Illegal_Instruction();
 
   let K_eff : int = tfold * W * LMUL;
 
@@ -6572,21 +6656,25 @@ val fp_internal_from_int : int -> fp_internal
 // Exact internal product of two FP operands.
 // No rounding to the C accumulator format is performed here.
 // Finite products are represented exactly in fp_internal.
+// The sign bit of a zero product is the XOR of the operand sign bits.
 // Special values are handled according to the operand formats.
 // This helper updates fflags for exceptional special-value cases,
 // such as signaling NaN operands or zero multiplied by infinity.
 val fp_mul_exact : forall ('n, 'm).
   (bits('n), fp_fmt, bits('m), fp_fmt) -> fp_internal
 
-// Zero value of the abstract internal FP representation.
+// Positive zero used only as a placeholder before the first product.
 val fp_internal_zero : unit -> fp_internal
 
 // Exact internal addition of two abstract internal FP values.
 // Finite sums are represented exactly in fp_internal.
+// Like-signed zeros retain their sign. For exact cancellation, including
+// opposite-signed zeros, rm selects -0 for RDN and +0 otherwise.
+// This sign selection neither rounds the sum nor raises flags.
 // Special values are handled according to the participating FP values.
 // This helper updates fflags for exceptional special-value cases,
 // such as adding infinities of opposite signs.
-val fp_internal_add : (fp_internal, fp_internal) -> fp_internal
+val fp_internal_add : (fp_internal, fp_internal, rounding_mode) -> fp_internal
 
 // Non-exact bulk reduction (psm=1). The implementation chooses the
 // reduction algorithm and discloses it; common choices include RVBNA,
@@ -6656,7 +6744,7 @@ function fp_group_sum(i : int, j : int,
                       g0 : int, g_len : int,
                       g : gemm_geom,
                       fmt_A : fp_fmt, fmt_B : fp_fmt, fmt_C : fp_fmt,
-                      psm : psm_mode,
+                      psm : psm_mode, rm : rounding_mode,
                       vs1 : regidx, vs2 : regidx) -> fp_internal = {
   let k_lo : int = g0 * g.W;
   let k_hi : int = (g0 + g_len) * g.W - 1;
@@ -6672,7 +6760,10 @@ function fp_group_sum(i : int, j : int,
         let b_bits : bits(g.EEW_A) = read_single_element(g.EEW_A, b_flat, vs2);
 
         let prod : fp_internal = fp_mul_exact(a_bits, fmt_A, b_bits, fmt_B);
-        S = fp_internal_add(S, prod)
+        // Every evaluated group is nonempty. Take its first product
+        // directly so the placeholder never enters the arithmetic.
+        S = if k == k_lo then prod
+            else fp_internal_add(S, prod, rm)
       };
       S
     },
@@ -6908,7 +6999,7 @@ function fp_gemm(g : gemm_geom,
       foreach (g0 from 0 to (g.tfold * g.LMUL - 1) by G) {
         let S : fp_internal =
           fp_group_sum(i, j, g0, G,
-                       g, fmt_A, fmt_B, fmt_C, psm,
+                       g, fmt_A, fmt_B, fmt_C, psm, rm,
                        vs1, vs2);
 
         match round_group_sum(S, rnd, g.EEW_C, fmt_C, rm) {
@@ -6932,7 +7023,7 @@ function fp_scaled_gemm(g : gemm_geom,
                         scale_fmt : scale_format,
                         rm : rounding_mode,
                         vs1 : regidx, vs2 : regidx, vd : regidx) -> unit = {
-  check_gemm_reg_groups(g, vs1, vs2, vd);
+  check_scaled_gemm_reg_groups(g, vs1, vs2, vd);
   let pw : int = 2 * scale_width_of(scale_fmt);
   let block_size : int = if vtype[bs] == 0b1 then 16 else 32;
   let S_blocks : int = (g.K_eff + block_size - 1) / block_size;
@@ -6986,7 +7077,7 @@ function fp_scaled_gemm(g : gemm_geom,
 
           let S : fp_internal =
             fp_group_sum(i, j, g0, g_len,
-                         g, fmt_A, fmt_B, fmt_C, psm,
+                         g, fmt_A, fmt_B, fmt_C, psm, rm,
                          vs1, vs2);
 
           let scaled_S : fp_internal = fp_internal_scale(scale_exp, S);
@@ -7016,7 +7107,7 @@ function int_scaled_gemm(g : gemm_geom,
                          fmt_C : fp_fmt, scale_fmt : scale_format,
                          rm : rounding_mode,
                          vs1 : regidx, vs2 : regidx, vd : regidx) -> unit = {
-  check_gemm_reg_groups(g, vs1, vs2, vd);
+  check_scaled_gemm_reg_groups(g, vs1, vs2, vd);
   let pw : int = 2 * scale_width_of(scale_fmt);
   let block_size : int = if vtype[bs] == 0b1 then 16 else 32;
   let S_blocks : int = (g.K_eff + block_size - 1) / block_size;
@@ -7904,7 +7995,7 @@ MXINT inputs are always signed; `altfmt_A` and `altfmt_B` must be 0.
 `altfmt` selects the FP format of the accumulator C.
 +
 The register `v0` supplies paired block-scale factors using the same
-tile-strided layout as `vqmmacc.vv` (see <<integrated-matrix-microscaling>>).
+tile-strided layout as `vfqmmacc.vv` (see <<integrated-matrix-microscaling>>).
 The `bs` field in `vtype` selects the block size (32 or 16 elements).
 +
 The encodings `SEW`=8 (`EEW`=2), `altfmt`=1 with `SEW`=32, and `SEW`=64 are _reserved_.
@@ -8114,9 +8205,6 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vtype.vlmul` does not encode `LMUL` in {1, 2, 4, 8}.
 * No effective `TFOLD` is selected.
-* The instruction `TFOLD` field is zero and the `TFOLD` in
-  `vtype.tfold[2:0]` is not supported for the current (`VLEN`, `SEW`)
-  configuration.
 * A nonzero instruction `TFOLD` field encodes a value greater than
   `VLEN` ÷ `SEW`. The field is checked exactly and is not WARL-clamped.
 * `vd` is not aligned for `LMUL`, or its register group extends past `v31`.
@@ -8254,9 +8342,6 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vtype.vlmul` does not encode `LMUL` in {1, 2, 4, 8}.
 * No effective `TFOLD` is selected.
-* The instruction `TFOLD` field is zero and the `TFOLD` in
-  `vtype.tfold[2:0]` is not supported for the current (`VLEN`, `SEW`)
-  configuration.
 * A nonzero instruction `TFOLD` field encodes a value greater than
   `VLEN` ÷ `SEW`. The field is checked exactly and is not WARL-clamped.
 * `vs3` is not aligned for `LMUL`, or its register group extends past `v31`.
@@ -8375,23 +8460,24 @@ Encoding::
 ....
 
 Description::
-
 Loads a two-dimensional array of `SEW`-bit storage elements from memory
 and transposes those storage elements into the vector register-group
 layout.
-
++
 When each logical matrix element occupies one `SEW`-bit storage element,
 this operation is also a logical matrix transpose. In that case it can be
 used when a B matrix is stored in row-major order, or when
 an A or C matrix is stored in column-major order.
-
++
 When multiple logical elements are packed within each `SEW`-bit storage
 element, the instruction transposes the storage elements but does not
 transpose the packed logical elements within them.
-
++
 `rs1` holds the matrix base address; `rs2` holds the leading dimension `LD` in elements of width `SEW`.
-If `rs2` holds zero (0), the leading dimension `LD` is set to `VLEN` / (`SEW` × `TFOLD`),
-which is the natural maximum width of a B tile and height of an A or C tile.
+If `rs2` holds zero (0), the leading dimension `LD` is set to `VLEN` / (`SEW` × `TFOLD`).
+When the transfer and the computation use the same storage `SEW` and
+effective `TFOLD`, this equals `MLEN`, the natural maximum width of a B
+tile and height of an A or C tile.
 The parameter `TFOLD` refers to the result matrix tile of the transposing load operation.
 When `TFOLD_IMM` is specified, it overrides `tfold[2:0]` from `vtype` for this instruction.
 Inactive elements (masked off) are left undisturbed in the destination register.
@@ -8402,7 +8488,9 @@ Neither inactive nor tail elements raise memory exceptions.
 Let `linesize` = `TFOLD` × `LMUL`.
 For each element index `i` in the body `[vstart, VL)` where the mask is enabled:
 +
-    VD[i] = M[rs1 + (SEW ÷ 8) × ((i % linesize) × LD + (i / linesize))]
+....
+VD[i] = M[rs1 + (SEW ÷ 8) × ((i % linesize) × LD + (i / linesize))]
+....
 
 Exceptions::
 The instruction raises the standard vector memory exceptions for active
@@ -8412,9 +8500,6 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vtype.vlmul` does not encode `LMUL` in {1, 2, 4, 8}.
 * No effective `TFOLD` is selected.
-* The instruction `TFOLD` field is zero and the `TFOLD` in
-  `vtype.tfold[2:0]` is not supported for the current (`VLEN`, `SEW`)
-  configuration.
 * A nonzero instruction `TFOLD` field encodes a value greater than
   `VLEN` ÷ `SEW`. The field is checked exactly and is not WARL-clamped.
 * `vd` is not aligned for `LMUL`, or its register group extends past `v31`.
@@ -8535,10 +8620,10 @@ Description::
 Stores a two-dimensional array of `SEW`-bit storage elements from a
 vector register group to memory, applying the inverse storage-element
 transposition of `vmttl.v`.
-
++
 The instruction does not unpack, transpose, or repack logical elements
 contained within an `SEW`-bit storage element.
-
++
 `rs1` holds the matrix base address; `rs2` holds the leading dimension `LD` in elements of width `SEW`.
 If `rs2` holds zero (0), the leading dimension `LD` is set to `VLEN` / (`SEW` × `TFOLD`).
 The parameter `TFOLD` refers to the source matrix tile of the transposing store operation.
@@ -8549,7 +8634,9 @@ Tail elements (index ≥ `VL`) are not written to memory and do not raise except
 Let `linesize` = `TFOLD` × `LMUL`.
 For each element index `i` in the body `[vstart, VL)` where the mask is enabled:
 +
-    M[rs1 + (SEW ÷ 8) × ((i % linesize) × LD + (i / linesize))] = VS[i]
+....
+M[rs1 + (SEW ÷ 8) × ((i % linesize) × LD + (i / linesize))] = VS[i]
+....
 
 Exceptions::
 The instruction raises the standard vector memory exceptions for active
@@ -8559,9 +8646,6 @@ _Illegal Instruction_ is raised if any of the following conditions hold:
 +
 * `vtype.vlmul` does not encode `LMUL` in {1, 2, 4, 8}.
 * No effective `TFOLD` is selected.
-* The instruction `TFOLD` field is zero and the `TFOLD` in
-  `vtype.tfold[2:0]` is not supported for the current (`VLEN`, `SEW`)
-  configuration.
 * A nonzero instruction `TFOLD` field encodes a value greater than
   `VLEN` ÷ `SEW`. The field is checked exactly and is not WARL-clamped.
 * `vs3` is not aligned for `LMUL`, or its register group extends past `v31`.
