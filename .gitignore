@@ -3,3 +3,5 @@
 .vscode
 /build/*
 /images/*
+/src/unpriv/images/svg/
+/src/unpriv/images/ime-figures/__pycache__/
