@@ -52,13 +52,18 @@ def tile(x0, y0, ch, numbers, group=1):
     ``group`` cells share one outline. The arrows follow the numbers.
     """
     _, _, rows, cols = cell_box(numbers)
-    for r in range(rows):
-        for g in range(cols // group):
-            fig.rect(x0 + g * group * CW + 4.5, y0 + r * ch + 4.5, group * CW - 9, ch - 9,
+    order = in_order(numbers)
+    vertical = zigzags(order)[0].vertical
+    # One SEW-wide position spans consecutive K indices, down a column
+    # of B^T or across a row of A. C has one element per position.
+    dr, dc = (group, 1) if vertical else (1, group)
+    assert rows % dr == 0 and cols % dc == 0
+    for r in range(0, rows, dr):
+        for c in range(0, cols, dc):
+            fig.rect(x0 + c * CW + 4.5, y0 + r * ch + 4.5, dc * CW - 9, dr * ch - 9,
                      stroke=PEACH_OUTLINE, sw=3, rx=6)
     fig.grid(x0, y0, cols, rows, CW, ch, sw=1.2, outline=3, labels=numbers, size=NUM_SIZE)
-    order = in_order(numbers)
-    if zigzags(order)[0].vertical:      # down the columns
+    if vertical:                        # down the columns
         place = dict(inset=(ch / 2 - 6, ch / 2), across=CW / 2 + 2)
     else:                               # along the rows
         place = dict(inset=(CW / 2, CW / 2), across=ch / 2 + 3.5)
@@ -82,7 +87,7 @@ def panel(dx_b, x_a, w, caption, caption_x):
     b = {(k, j): mat_B_idx(k, j, k_eff, LMUL, TFOLD, w, epr)
          for k in range(k_eff) for j in range(MLEN)}
     xb, yb = x_bc, B_BOTTOM - k_eff * CH_B
-    tile(xb, yb, CH_B, b)
+    tile(xb, yb, CH_B, b, group=w)
     fig.dim_h(xb, xb + MLEN * CW, yb - 16, "MLEN", **DIM)
     xd = xb - 19.5 + 2 * w              # the label hugs the arrow more in (b)
     fig.dim_v(xd, yb, B_BOTTOM, tf, label_x=xd - 10.5 + 3.5 * w,
